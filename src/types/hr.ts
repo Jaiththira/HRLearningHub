@@ -73,26 +73,109 @@ export type DocumentType =
   | "offer"
   | "appointment"
   | "confirmation"
+  | "promotion"
   | "relieving"
   | "experience";
+
+export type PdfAlignment = "left" | "center" | "right";
+
+export type PdfTemplateId =
+  | "blue-wave"
+  | "corporate-angular"
+  | "executive-gold"
+  | "modern-blue-corner"
+  | "classic-professional"
+  | "custom";
+
+export interface PdfLayoutSettings {
+  marginTop: number;
+  marginBottom: number;
+  marginLeft: number;
+  marginRight: number;
+  sectionSpacing: number;
+  lineSpacing: number;
+  paragraphSpacing: number;
+  logoAlign: PdfAlignment;
+  titleAlign: PdfAlignment;
+  recipientAlign: PdfAlignment;
+  bodyAlign: PdfAlignment;
+  signatureAlign: PdfAlignment;
+  logoSize: number;
+  logoOffsetX: number;
+  logoOffsetY: number;
+  signatureSize: number;
+  signatureOffsetX: number;
+  signatureOffsetY: number;
+  customLogoDataUrl?: string | null;
+  hideLogo?: boolean;
+  customSignatureDataUrl?: string | null;
+  templateId?: PdfTemplateId;
+  customTemplateDataUrl?: string | null;
+  headerAlign?: PdfAlignment;
+  headerLineSpacing?: number;
+}
+
+export const DEFAULT_PDF_LAYOUT: PdfLayoutSettings = {
+  marginTop: 56,
+  marginBottom: 56,
+  marginLeft: 50,
+  marginRight: 50,
+  sectionSpacing: 18,
+  lineSpacing: 14,
+  paragraphSpacing: 14,
+  logoAlign: "left",
+  titleAlign: "center",
+  recipientAlign: "left",
+  bodyAlign: "left",
+  signatureAlign: "right",
+  logoSize: 48,
+  logoOffsetX: 0,
+  logoOffsetY: 0,
+  signatureSize: 95,
+  signatureOffsetX: 0,
+  signatureOffsetY: 0,
+  customLogoDataUrl: null,
+  hideLogo: false,
+  customSignatureDataUrl: null,
+  templateId: "blue-wave",
+  customTemplateDataUrl: null,
+  headerAlign: "left",
+  headerLineSpacing: 12,
+};
 
 export interface DocumentFields {
   docType: DocumentType;
   companyName: string;
   companyAddress: string;
+  companyWebsite: string;
+  companyPhone: string;
+  companyEmail: string;
   brandColor: string;
   issueDate: string;
   candidateName: string;
   candidateEmail: string;
+  candidateAddress: string;
   jobTitle: string;
+  previousJobTitle: string;
   department: string;
+  workLocation: string;
   joiningDate: string;
   lastWorkingDate: string;
+  offerDeadline: string;
+  employmentType: string;
+  probationPeriod: string;
+  confirmationDate: string;
+  handoverDetails: string;
+  salutationText: string;
+  openingParagraph: string;
+  sectionHeading: string;
+  detailsSummary: string;
   salary: string;
   managerName: string;
   signatoryName: string;
   signatoryTitle: string;
   customNotes: string;
+  layout?: PdfLayoutSettings;
 }
 
 export interface ScenarioOption {

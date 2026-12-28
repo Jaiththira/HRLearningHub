@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useHR } from "@/context/HRContext";
 import { COURSES } from "@/lib/sampleData";
+import { WelcomeScreen } from "@/components/WelcomeScreen";
 
 export default function DashboardPage() {
   const { state } = useHR();
@@ -47,17 +48,18 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
+      <WelcomeScreen />
       {/* Welcome Banner */}
-      <section className="rounded-2xl bg-gradient-to-r from-[#172554] via-[#1E3A8A] to-[#2563EB] text-white p-6 sm:p-8 shadow-sm">
+      <section className="rounded-3xl bg-gradient-to-r from-[#13807F] via-[#189A99] to-[#2BB5B4] text-white p-6 sm:p-8 shadow-sm">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div className="space-y-1.5">
-            <p className="text-blue-200 text-xs font-semibold uppercase tracking-wider">
+            <p className="text-teal-100 text-xs font-semibold uppercase tracking-wider">
               {state.profile.companyName} • HR Academy
             </p>
             <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">
               Welcome back, {state.profile.name}
             </h2>
-            <p className="text-blue-100 text-sm max-w-xl">
+            <p className="text-teal-50 text-sm max-w-xl">
               Continue building practical HR mastery across recruitment,
               employee relations, compliance documentation, and people
               analytics.
@@ -66,14 +68,14 @@ export default function DashboardPage() {
           <div className="flex flex-wrap gap-2.5">
             <Link
               href="/courses"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white text-[#172554] text-sm font-semibold hover:bg-blue-50 transition-colors shadow-xs"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white text-[#13807F] text-sm font-semibold hover:bg-teal-50 transition-colors shadow-xs"
             >
               <BookOpen className="w-4 h-4" />
               Browse Courses
             </Link>
             <Link
               href="/documents"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/15 text-white text-sm font-semibold hover:bg-white/25 transition-colors border border-white/20"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/15 text-white text-sm font-semibold hover:bg-white/25 transition-colors border border-white/25"
             >
               <FileText className="w-4 h-4" />
               Create HR Letter

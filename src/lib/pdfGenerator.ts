@@ -1,5 +1,12 @@
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
-import { CertificateTemplate, DocumentFields, DocumentType } from "@/types/hr";
+import {
+  CertificateTemplate,
+  DEFAULT_PDF_LAYOUT,
+  DocumentFields,
+  DocumentType,
+  PdfAlignment,
+  PdfLayoutSettings,
+} from "@/types/hr";
 
 function hexToRgb(hex: string) {
   const clean = hex.replace("#", "");
@@ -29,13 +36,74 @@ function wrapText(text: string, maxChars: number): string[] {
   return lines;
 }
 
+async function embedDataUrlImage(pdfDoc: PDFDocument, dataUrl: string) {
+  try {
+    const res = await fetch(dataUrl);
+    const bytes = await res.arrayBuffer();
+    if (dataUrl.startsWith("data:image/jpeg") || dataUrl.startsWith("data:image/jpg")) {
+      return await pdfDoc.embedJpg(bytes);
+    }
+    return await pdfDoc.embedPng(bytes);
+  } catch {
+    return null;
+  }
+}
+
+async function embedHrsLogo(
+  pdfDoc: PDFDocument,
+  customLogoDataUrl?: string | null,
+  hideLogo?: boolean
+) {
+  if (hideLogo) return null;
+  if (customLogoDataUrl) {
+    const custom = await embedDataUrlImage(pdfDoc, customLogoDataUrl);
+    if (custom) return custom;
+  }
+  try {
+    const response = await fetch("/hrs-logo.png");
+    if (!response.ok) return null;
+    const bytes = await response.arrayBuffer();
+    return await pdfDoc.embedPng(bytes);
+  } catch {
+    return null;
+  }
+}
+
+function getAlignedX(
+  align: PdfAlignment,
+  contentWidth: number,
+  pageWidth: number,
+  marginLeft: number,
+  marginRight: number
+): number {
+  if (align === "center") {
+    return marginLeft + (pageWidth - marginLeft - marginRight - contentWidth) / 2;
+  }
+  if (align === "right") {
+    return pageWidth - marginRight - contentWidth;
+  }
+  return marginLeft;
+}
+
 const DOC_TITLES: Record<DocumentType, string> = {
-  offer: "OFFER OF EMPLOYMENT",
+  offer: "JOB OFFER LETTER",
   appointment: "APPOINTMENT LETTER",
-  confirmation: "EMPLOYMENT CONFIRMATION LETTER",
+  confirmation: "CONFIRMATION LETTER",
+  promotion: "PROMOTION LETTER",
   relieving: "RELIEVING LETTER",
   experience: "EXPERIENCE CERTIFICATE",
 };
+
+function formatDisplayDate(dateStr: string): string {
+  if (!dateStr) return "";
+  const parsed = new Date(`${dateStr}T00:00:00`);
+  if (Number.isNaN(parsed.getTime())) return dateStr;
+  return parsed.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
 
 export async function generateHRDocumentPdf(
   fields: DocumentFields
@@ -46,224 +114,586 @@ export async function generateHRDocumentPdf(
 
   const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
-  const accent = hexToRgb(fields.brandColor);
-  const darkText = rgb(0.09, 0.125, 0.2);
-  const mutedText = rgb(0.4, 0.45, 0.52);
+  const accent = hexToRgb(fields.brandColor || "#1E40AF");
+  const navy = rgb(0.09, 0.145, 0.33);
+  const lightBlue = rgb(0.38, 0.62, 0.92);
+  const paleBlue = rgb(0.85, 0.91, 0.98);
+  const darkText = rgb(0.11, 0.14, 0.22);
+  const mutedText = rgb(0.38, 0.43, 0.5);
 
-  // Top Accent Bar
-  page.drawRectangle({
-    x: 0,
-    y: height - 16,
-    width,
-    height: 16,
-    color: accent,
-  });
+  const layout: PdfLayoutSettings = {
+    ...DEFAULT_PDF_LAYOUT,
+    ...(fields.layout || {}),
+  };
+  const templateId = layout.templateId || "blue-wave";
+  const gold = rgb(0.92, 0.58, 0.08);
+  const charcoal = rgb(0.16, 0.18, 0.22);
 
-  // Company Header
-  page.drawText(fields.companyName || "Horizon Tech Solutions", {
-    x: 50,
-    y: height - 60,
-    size: 18,
+  // --- Template-specific Header & Footer Graphics ---
+  if (templateId === "custom" && layout.customTemplateDataUrl) {
+    const bgImage = await embedDataUrlImage(
+      pdfDoc,
+      layout.customTemplateDataUrl
+    );
+    if (bgImage) {
+      page.drawImage(bgImage, {
+        x: 0,
+        y: 0,
+        width,
+        height,
+      });
+    }
+  } else if (templateId === "corporate-angular") {
+    // Top-right orange angular bar + top-left subtle accent
+    page.drawSvgPath("M 310 0 L 595.28 0 L 595.28 32 L 335 32 Z", {
+      x: 0,
+      y: height,
+      color: gold,
+    });
+    page.drawSvgPath("M 0 0 L 300 0 L 325 32 L 0 32 Z", {
+      x: 0,
+      y: height,
+      color: navy,
+      opacity: 0.12,
+    });
+    // Bottom angular footer
+    page.drawSvgPath("M 0 0 L 380 0 L 395 26 L 0 26 Z", {
+      x: 0,
+      y: 26,
+      color: gold,
+    });
+    page.drawSvgPath("M 370 0 L 595.28 0 L 595.28 38 L 350 38 Z", {
+      x: 0,
+      y: 38,
+      color: navy,
+    });
+  } else if (templateId === "executive-gold") {
+    // Top charcoal & gold geometric bar
+    page.drawSvgPath("M 0 0 L 210 0 L 235 22 L 0 22 Z", {
+      x: 0,
+      y: height,
+      color: gold,
+    });
+    page.drawSvgPath("M 215 0 L 595.28 0 L 595.28 28 L 240 28 Z", {
+      x: 0,
+      y: height,
+      color: charcoal,
+    });
+    // Bottom charcoal & gold geometric bar
+    page.drawSvgPath("M 0 0 L 380 0 L 405 28 L 0 28 Z", {
+      x: 0,
+      y: 28,
+      color: charcoal,
+    });
+    page.drawSvgPath("M 385 0 L 595.28 0 L 595.28 20 L 405 20 Z", {
+      x: 0,
+      y: 20,
+      color: gold,
+    });
+  } else if (templateId === "modern-blue-corner") {
+    // Top-left diagonal blue & orange corner ribbon
+    page.drawSvgPath("M 0 0 L 110 0 L 0 110 Z", {
+      x: 0,
+      y: height,
+      color: accent,
+    });
+    page.drawSvgPath("M 115 0 L 138 0 L 0 138 L 0 115 Z", {
+      x: 0,
+      y: height,
+      color: gold,
+      opacity: 0.85,
+    });
+    // Bottom-right diagonal blue & orange corner ribbon
+    page.drawSvgPath("M 485 110 L 595.28 0 L 595.28 110 Z", {
+      x: 0,
+      y: 110,
+      color: accent,
+    });
+    page.drawSvgPath("M 455 110 L 480 110 L 595.28 -5 L 595.28 -25 Z", {
+      x: 0,
+      y: 110,
+      color: gold,
+      opacity: 0.85,
+    });
+  } else if (templateId === "classic-professional") {
+    // Clean executive top & bottom border rules
+    page.drawRectangle({
+      x: 24,
+      y: 24,
+      width: width - 48,
+      height: height - 48,
+      borderColor: accent,
+      borderWidth: 1.5,
+    });
+    page.drawRectangle({
+      x: 29,
+      y: 29,
+      width: width - 58,
+      height: height - 58,
+      borderColor: paleBlue,
+      borderWidth: 0.8,
+    });
+  } else {
+    // Default: Existing Blue Wave
+    page.drawSvgPath(
+      "M 320 0 C 410 14 505 58 595.28 124 L 595.28 0 Z",
+      { x: 0, y: height, color: paleBlue, opacity: 0.75 }
+    );
+    page.drawSvgPath(
+      "M 395 0 C 460 22 530 60 595.28 100 L 595.28 0 Z",
+      { x: 0, y: height, color: lightBlue, opacity: 0.85 }
+    );
+    page.drawSvgPath(
+      "M 460 0 C 512 24 556 54 595.28 76 L 595.28 0 Z",
+      { x: 0, y: height, color: navy }
+    );
+    page.drawSvgPath(
+      "M 300 0 C 400 28 500 72 595.28 134",
+      { x: 0, y: height, borderColor: lightBlue, borderWidth: 0.8, opacity: 0.65 }
+    );
+
+    const waveH = 125;
+    page.drawSvgPath(
+      "M 0 29 C 165 101 385 107 595.28 13 L 595.28 125 L 0 125 Z",
+      { x: 0, y: waveH, color: paleBlue, opacity: 0.85 }
+    );
+    page.drawSvgPath(
+      "M 0 55 C 175 115 410 109 595.28 39 L 595.28 125 L 0 125 Z",
+      { x: 0, y: waveH, color: accent, opacity: 0.92 }
+    );
+    page.drawSvgPath(
+      "M 275 125 C 388 81 505 65 595.28 71 L 595.28 125 Z",
+      { x: 0, y: waveH, color: navy }
+    );
+  }
+
+  // Fine curved decorative lines at the bottom left
+  if (templateId === "blue-wave") {
+    const fineLines = [
+      "M 0 8 C 110 40 220 112 390 118",
+      "M 0 16 C 120 48 235 114 410 120",
+      "M 0 24 C 130 56 250 116 430 122",
+      "M 0 32 C 140 64 265 118 450 123",
+    ];
+    for (const path of fineLines) {
+      page.drawSvgPath(path, {
+        x: 0,
+        y: 125,
+        borderColor: lightBlue,
+        borderWidth: 0.6,
+        opacity: 0.55,
+      });
+    }
+  }
+
+  const mLeft = layout.marginLeft;
+  const mRight = layout.marginRight;
+  const mTop = layout.marginTop;
+
+  // --- Top corporate HRS logo ---
+  const logoImage = await embedHrsLogo(
+    pdfDoc,
+    layout.customLogoDataUrl,
+    layout.hideLogo
+  );
+  const logoWidth = layout.logoSize;
+  const logoHeight = logoImage
+    ? (logoImage.height / logoImage.width) * logoWidth
+    : 0;
+  if (logoImage) {
+    const logoX =
+      getAlignedX(layout.logoAlign, logoWidth, width, mLeft, mRight) +
+      layout.logoOffsetX;
+    const logoY = height - mTop - logoHeight + layout.logoOffsetY;
+    page.drawImage(logoImage, {
+      x: logoX,
+      y: logoY,
+      width: logoWidth,
+      height: logoHeight,
+    });
+  }
+
+  // --- Company Name & Website ---
+  const compNameText = (
+    fields.companyName || "HORIZON TECH SOLUTIONS"
+  ).toUpperCase();
+  const compWebText = fields.companyWebsite || "www.horizontech.io";
+  const headerAlign = layout.headerAlign || "left";
+  const headerLineGap = layout.headerLineSpacing || 12;
+  const compNameW = fontBold.widthOfTextAtSize(compNameText, 16);
+  const compWebW = fontRegular.widthOfTextAtSize(compWebText, 9.5);
+  const compNameX =
+    headerAlign === "left"
+      ? layout.logoAlign === "left" && logoImage
+        ? mLeft + logoWidth + 10
+        : mLeft
+      : getAlignedX(headerAlign, compNameW, width, mLeft, mRight);
+  const compWebX =
+    headerAlign === "left"
+      ? compNameX
+      : getAlignedX(headerAlign, compWebW, width, mLeft, mRight);
+
+  page.drawText(compNameText, {
+    x: compNameX,
+    y: height - mTop - 16,
+    size: 16,
     font: fontBold,
-    color: accent,
+    color: navy,
   });
-
-  page.drawText(fields.companyAddress || "100 Innovation Drive, Suite 400", {
-    x: 50,
-    y: height - 78,
+  page.drawText(compWebText, {
+    x: compWebX,
+    y: height - mTop - 16 - headerLineGap - 4,
     size: 9.5,
     font: fontRegular,
     color: mutedText,
   });
 
+  // --- Company Contact Details (top-right, right-aligned, clear of waves) ---
+  const contactLines = [
+    fields.companyPhone || "+1 (555) 234-5678",
+    fields.companyEmail || "hr@horizontech.io",
+    fields.companyAddress || "100 Innovation Drive, San Francisco, CA",
+  ];
+  let contactY = height - Math.max(mTop + 50, 106);
+  for (const line of contactLines) {
+    const w = fontRegular.widthOfTextAtSize(line, 9);
+    page.drawText(line, {
+      x: width - mRight - w,
+      y: contactY,
+      size: 9,
+      font: fontRegular,
+      color: darkText,
+    });
+    contactY -= headerLineGap;
+  }
+
+  // --- Double horizontal divider ---
+  const dividerY = contactY - 6;
   page.drawLine({
-    start: { x: 50, y: height - 95 },
-    end: { x: width - 50, y: height - 95 },
-    thickness: 1,
-    color: rgb(0.88, 0.9, 0.94),
+    start: { x: mLeft, y: dividerY },
+    end: { x: width - mRight, y: dividerY },
+    thickness: 1.5,
+    color: accent,
+  });
+  page.drawLine({
+    start: { x: mLeft, y: dividerY - 4 },
+    end: { x: width - mRight, y: dividerY - 4 },
+    thickness: 0.6,
+    color: lightBlue,
   });
 
-  // Document Title
+  // --- Document Title ---
   const title = DOC_TITLES[fields.docType];
+  const titleWidth = fontBold.widthOfTextAtSize(title, 20);
+  const titleY = dividerY - layout.sectionSpacing - 20;
   page.drawText(title, {
-    x: 50,
-    y: height - 130,
-    size: 14,
+    x: getAlignedX(layout.titleAlign, titleWidth, width, mLeft, mRight),
+    y: titleY,
+    size: 20,
     font: fontBold,
-    color: darkText,
+    color: accent,
   });
 
-  page.drawText(`Date: ${fields.issueDate}`, {
-    x: width - 170,
-    y: height - 130,
+  // --- Recipient & Date ---
+  const metaY = titleY - layout.sectionSpacing - 18;
+  const dateLabel = formatDisplayDate(fields.issueDate);
+  const dateWidth = fontRegular.widthOfTextAtSize(dateLabel, 10);
+  page.drawText(dateLabel, {
+    x: width - mRight - dateWidth,
+    y: metaY,
     size: 10,
     font: fontRegular,
-    color: mutedText,
+    color: darkText,
   });
 
-  // Recipient
-  let y = height - 168;
-  page.drawText(`To: ${fields.candidateName || "Candidate Name"}`, {
+  const drawRecipientLine = (
+    text: string,
+    yPos: number,
+    size: number,
+    font: typeof fontRegular,
+    color = darkText
+  ) => {
+    const w = font.widthOfTextAtSize(text, size);
+    page.drawText(text, {
+      x: getAlignedX(layout.recipientAlign, w, width, mLeft, mRight),
+      y: yPos,
+      size,
+      font,
+      color,
+    });
+  };
+
+  drawRecipientLine("To:", metaY, 10.5, fontBold, darkText);
+
+  let y = metaY - layout.lineSpacing - 1;
+  drawRecipientLine(
+    fields.candidateName || "Candidate Name",
+    y,
+    10.5,
+    fontRegular,
+    darkText
+  );
+  y -= layout.lineSpacing;
+  if (fields.candidateAddress) {
+    drawRecipientLine(fields.candidateAddress, y, 9.5, fontRegular, mutedText);
+    y -= layout.lineSpacing - 1;
+  }
+  if (fields.candidateEmail) {
+    drawRecipientLine(fields.candidateEmail, y, 9.5, fontRegular, mutedText);
+    y -= layout.lineSpacing - 1;
+  }
+
+  y -= layout.sectionSpacing;
+
+  // --- Document-type-specific salutation, intro, bullets, and closing ---
+  const name = fields.candidateName || "Candidate";
+  const role = fields.jobTitle || "Team Member";
+  const prevRole = fields.previousJobTitle || "Associate";
+  const dept = fields.department || "Operations";
+  const company = fields.companyName || "Horizon Tech Solutions";
+  const location = fields.workLocation || "Main Office";
+  const salary = fields.salary || "Competitive package as per company standards";
+  const joinDate = formatDisplayDate(fields.joiningDate) || fields.joiningDate;
+  const lastDate =
+    formatDisplayDate(fields.lastWorkingDate || fields.issueDate) ||
+    fields.issueDate;
+
+  let salutation = fields.salutationText || `Dear ${name},`;
+  let intro = "";
+  let bulletHeading = fields.sectionHeading || "Details:";
+  let bullets: string[] = [];
+  let closing = "";
+
+  switch (fields.docType) {
+    case "offer":
+      intro = `We are pleased to offer you the position of ${role} in the ${dept} department at ${company}. Your skills and experience will be a valuable addition to our team.`;
+      bulletHeading = fields.sectionHeading || "Offer Details:";
+      bullets = [
+        `Offered Position: ${role}`,
+        `Department: ${dept}`,
+        `Joining Date: ${joinDate}`,
+        `Work Location: ${location}`,
+        `Salary: ${salary}`,
+        `Acceptance Deadline: ${formatDisplayDate(fields.offerDeadline) || fields.offerDeadline || "Within 7 days"}`,
+      ];
+      closing = `We look forward to your contribution and growth with us. Please confirm your acceptance by replying to this letter.`;
+      break;
+    case "appointment":
+      intro = `Further to your acceptance of our offer, we are delighted to formally appoint you as ${role} in the ${dept} department at ${company}, effective ${joinDate}.`;
+      bulletHeading = fields.sectionHeading || "Appointment Details:";
+      bullets = [
+        `Designation: ${role}`,
+        `Department: ${dept}`,
+        `Appointment Date: ${joinDate}`,
+        `Reporting Manager: ${fields.managerName || "Department Head"}`,
+        `Employment Type: ${fields.employmentType || "Full-Time"}`,
+        `Probation Period: ${fields.probationPeriod || "3 Months"}`,
+        `Work Location: ${location}`,
+      ];
+      closing = `Your employment will be governed by the company's standard policies and code of conduct. Welcome to ${company}!`;
+      break;
+    case "confirmation":
+      intro = `Following the successful completion of your probationary period, we are pleased to confirm your permanent employment as ${role} at ${company}.`;
+      bulletHeading = fields.sectionHeading || "Confirmation Details:";
+      bullets = [
+        `Current Designation: ${role}`,
+        `Joining Date: ${joinDate}`,
+        `Confirmation Date: ${formatDisplayDate(fields.confirmationDate) || dateLabel}`,
+      ];
+      closing =
+        fields.detailsSummary ||
+        `We appreciate your dedication and look forward to your continued success with ${company}.`;
+      break;
+    case "promotion":
+      intro = `In recognition of your outstanding performance, leadership, and contributions to ${company}, we are thrilled to inform you of your promotion from ${prevRole} to ${role}.`;
+      bulletHeading = fields.sectionHeading || "Promotion Details:";
+      bullets = [
+        `Previous Designation: ${prevRole}`,
+        `New Designation: ${role}`,
+        `Promotion Effective Date: ${joinDate}`,
+        `Revised Salary: ${salary}`,
+      ];
+      closing =
+        fields.detailsSummary ||
+        `Congratulations on this well-deserved milestone! We are excited to see you thrive in your new role.`;
+      break;
+    case "relieving":
+      salutation = fields.salutationText || "To Whom It May Concern,";
+      intro = `This is to certify that ${name} was employed with ${company} as ${role} and has been relieved of all duties effective ${lastDate}.`;
+      bulletHeading = fields.sectionHeading || "Relieving Details:";
+      bullets = [
+        `Employee Name: ${name}`,
+        `Designation: ${role}`,
+        `Joining Date: ${joinDate}`,
+        `Last Working Date: ${lastDate}`,
+        `Handover: ${fields.handoverDetails || "Completed and approved"}`,
+      ];
+      closing =
+        fields.detailsSummary ||
+        `We thank ${name} for their contributions and wish them every success in their future endeavors.`;
+      break;
+    case "experience":
+      salutation = fields.salutationText || "To Whom It May Concern,";
+      intro = `This is to certify that ${name} served with ${company} from ${joinDate} to ${lastDate} as ${role} in the ${dept} department.`;
+      bulletHeading = fields.sectionHeading || "Service Record:";
+      bullets = [
+        `Employee Name: ${name}`,
+        `Designation: ${role}`,
+        `Department: ${dept}`,
+        `Employment Start Date: ${joinDate}`,
+        `Employment End Date: ${lastDate}`,
+      ];
+      closing =
+        fields.detailsSummary ||
+        `Throughout their tenure, they demonstrated professionalism, integrity, and strong domain expertise. We wish ${name} continued success.`;
+      break;
+  }
+
+  const minBodyY = 205; // Reserve space for signature & bottom wave
+
+  // Salutation
+  page.drawText(salutation, {
     x: 50,
     y,
-    size: 11,
+    size: 10.5,
     font: fontBold,
     color: darkText,
   });
-  y -= 16;
-  if (fields.candidateEmail) {
-    page.drawText(fields.candidateEmail, {
+  y -= 20;
+
+  // Intro paragraph (use editable openingParagraph if provided)
+  const finalIntro = fields.openingParagraph?.trim() || intro;
+  for (const line of wrapText(finalIntro, 84)) {
+    if (y < minBodyY) break;
+    page.drawText(line, {
       x: 50,
       y,
       size: 10,
       font: fontRegular,
-      color: mutedText,
+      color: darkText,
     });
-    y -= 24;
-  } else {
-    y -= 14;
+    y -= 15;
   }
+  y -= 10;
 
-  // Body paragraphs based on document type
-  const paragraphs: string[] = [];
-  const name = fields.candidateName || "Candidate";
-  const role = fields.jobTitle || "Team Member";
-  const dept = fields.department || "Operations";
-  const company = fields.companyName || "the Company";
-
-  if (fields.docType === "offer") {
-    paragraphs.push(
-      `Dear ${name},`,
-      `We are pleased to extend an offer of employment for the position of ${role} in the ${dept} department at ${company}. Your skills and experience will be a valuable addition to our team.`
-    );
-  } else if (fields.docType === "appointment") {
-    paragraphs.push(
-      `Dear ${name},`,
-      `Further to your acceptance of our offer, we are delighted to formally appoint you as ${role} in the ${dept} department at ${company}, effective ${fields.joiningDate}.`
-    );
-  } else if (fields.docType === "confirmation") {
-    paragraphs.push(
-      `Dear ${name},`,
-      `Following the successful completion of your probationary period, we are pleased to confirm your permanent employment as ${role} in the ${dept} department at ${company}.`
-    );
-  } else if (fields.docType === "relieving") {
-    paragraphs.push(
-      `To Whom It May Concern,`,
-      `This is to certify that ${name} was employed with ${company} as ${role} in the ${dept} department and has been relieved of all duties effective ${fields.lastWorkingDate || fields.issueDate} following a complete handover.`
-    );
-  } else {
-    paragraphs.push(
-      `To Whom It May Concern,`,
-      `This is to certify that ${name} served with ${company} from ${fields.joiningDate} to ${fields.lastWorkingDate || fields.issueDate} as ${role} in the ${dept} department. Throughout their tenure, they demonstrated professionalism and dedication.`
-    );
-  }
-
-  if (fields.customNotes.trim()) {
-    paragraphs.push(fields.customNotes.trim());
-  }
-
-  for (const para of paragraphs) {
-    const lines = wrapText(para, 82);
-    for (const line of lines) {
-      page.drawText(line, {
-        x: 50,
+  // Bulleted Details
+  if (y >= minBodyY) {
+    page.drawText(bulletHeading, {
+      x: 50,
+      y,
+      size: 10,
+      font: fontBold,
+      color: darkText,
+    });
+    y -= 16;
+    for (const b of bullets) {
+      if (y < minBodyY) break;
+      page.drawText(`•  ${b}`, {
+        x: 62,
         y,
-        size: 10.5,
+        size: 10,
         font: fontRegular,
         color: darkText,
       });
-      y -= 16;
+      y -= 15;
     }
-    y -= 8;
+    y -= 10;
   }
 
-  // Details Box
-  y -= 8;
-  page.drawRectangle({
-    x: 50,
-    y: y - 92,
-    width: width - 100,
-    height: 102,
-    color: rgb(0.96, 0.97, 0.99),
-    borderColor: rgb(0.86, 0.89, 0.94),
-    borderWidth: 1,
-  });
-
-  const details = [
-    ["Position / Role:", role],
-    ["Department:", dept],
-    [
-      fields.docType === "relieving" || fields.docType === "experience"
-        ? "Last Working Date:"
-        : "Joining Date:",
-      fields.docType === "relieving" || fields.docType === "experience"
-        ? fields.lastWorkingDate || fields.issueDate
-        : fields.joiningDate,
-    ],
-    ["Compensation:", fields.salary || "As per company policy"],
-    ["Reporting Manager:", fields.managerName || "Department Head"],
-  ];
-
-  let boxY = y - 14;
-  for (const [label, val] of details) {
-    page.drawText(label, {
-      x: 66,
-      y: boxY,
-      size: 9.5,
-      font: fontBold,
-      color: mutedText,
-    });
-    page.drawText(val, {
-      x: 210,
-      y: boxY,
-      size: 9.5,
+  // Closing paragraph (use editable detailsSummary if provided)
+  const finalClosing = fields.detailsSummary?.trim() || closing;
+  for (const line of wrapText(finalClosing, 84)) {
+    if (y < minBodyY) break;
+    page.drawText(line, {
+      x: 50,
+      y,
+      size: 10,
       font: fontRegular,
       color: darkText,
     });
-    boxY -= 18;
+    y -= 15;
   }
 
-  // Signatory
-  const sigY = 135;
+  // Custom notes
+  if (fields.customNotes.trim() && y >= minBodyY + 15) {
+    y -= 6;
+    for (const line of wrapText(fields.customNotes.trim(), 84)) {
+      if (y < minBodyY) break;
+      page.drawText(line, {
+        x: 50,
+        y,
+        size: 9.5,
+        font: fontRegular,
+        color: mutedText,
+      });
+      y -= 14;
+    }
+  }
+
+  // --- Single HR Signature Block ---
+  const sigBlockWidth = 155;
+  const sigX =
+    getAlignedX(layout.signatureAlign, sigBlockWidth, width, mLeft, mRight) +
+    layout.signatureOffsetX;
+  const sigY = Math.max(layout.marginBottom + 80, 136) + layout.signatureOffsetY;
+
   page.drawText("Sincerely,", {
-    x: 50,
-    y: sigY + 42,
-    size: 10.5,
-    font: fontRegular,
+    x: sigX,
+    y: sigY + 52,
+    size: 10,
+    font: fontBold,
     color: darkText,
   });
+
+  const customSigImage = layout.customSignatureDataUrl
+    ? await embedDataUrlImage(pdfDoc, layout.customSignatureDataUrl)
+    : null;
+
+  if (customSigImage) {
+    const sigImgW = layout.signatureSize;
+    const sigImgH = Math.min(
+      34,
+      (customSigImage.height / customSigImage.width) * sigImgW
+    );
+    page.drawImage(customSigImage, {
+      x: sigX,
+      y: sigY + 18,
+      width: sigImgW,
+      height: sigImgH,
+    });
+  } else {
+    // Stylized handwritten signature flourish (SVG y goes downward from y)
+    page.drawSvgPath(
+      "M 4 22 C 12 4 26 2 22 18 C 18 30 34 24 42 14 C 48 6 54 18 62 15 C 70 12 78 18 92 12",
+      {
+        x: sigX,
+        y: sigY + 46,
+        borderColor: navy,
+        borderWidth: 1.4,
+      }
+    );
+  }
+
   page.drawLine({
-    start: { x: 50, y: sigY + 14 },
-    end: { x: 220, y: sigY + 14 },
-    thickness: 1,
-    color: rgb(0.75, 0.78, 0.84),
+    start: { x: sigX, y: sigY + 14 },
+    end: { x: sigX + sigBlockWidth, y: sigY + 14 },
+    thickness: 0.9,
+    color: rgb(0.65, 0.7, 0.78),
   });
   page.drawText(fields.signatoryName || "Elena Vance", {
-    x: 50,
+    x: sigX,
     y: sigY,
     size: 10.5,
     font: fontBold,
     color: darkText,
   });
   page.drawText(fields.signatoryTitle || "VP of People Operations", {
-    x: 50,
+    x: sigX,
     y: sigY - 14,
     size: 9.5,
     font: fontRegular,
     color: mutedText,
   });
-
-  // Footer
-  page.drawText(
-    `Generated by HR Learning Hub • ${fields.companyName || "Horizon Tech Solutions"}`,
-    {
-      x: 50,
-      y: 35,
-      size: 8.5,
-      font: fontRegular,
-      color: mutedText,
-    }
-  );
 
   return pdfDoc.save();
 }
@@ -281,44 +711,106 @@ export async function generateCertificatePdf(params: {
 
   const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+  const fontSerifItalic = await pdfDoc.embedFont(
+    StandardFonts.TimesRomanBoldItalic
+  );
 
-  const primary =
-    params.template === "classic"
-      ? rgb(0.09, 0.145, 0.33)
-      : params.template === "executive"
-        ? rgb(0.72, 0.53, 0.04)
-        : rgb(0.145, 0.388, 0.922);
+  const navy = rgb(0.075, 0.145, 0.34); // #132557
+  const gold = rgb(0.84, 0.63, 0.18); // #D6A12E
+  const lightGold = rgb(0.93, 0.78, 0.36); // #EDC75C
+  const darkText = rgb(0.11, 0.13, 0.18);
+  const mutedText = rgb(0.36, 0.4, 0.47);
 
-  // Outer Border
+  // Clean white background
   page.drawRectangle({
-    x: 24,
-    y: 24,
-    width: width - 48,
-    height: height - 48,
-    borderColor: primary,
-    borderWidth: 4,
+    x: 0,
+    y: 0,
+    width,
+    height,
     color: rgb(1, 1, 1),
   });
 
+  // Left curved navy & gold decorative shapes
+  page.drawSvgPath(
+    "M 0 0 L 210 0 C 95 140 85 430 190 595.28 L 0 595.28 Z",
+    { x: 0, y: height, color: gold }
+  );
+  page.drawSvgPath(
+    "M 0 0 L 192 0 C 78 140 68 430 174 595.28 L 0 595.28 Z",
+    { x: 0, y: height, color: navy }
+  );
+  page.drawSvgPath(
+    "M 96 290 C 86 410 105 510 142 595.28 L 128 595.28 C 92 508 75 410 86 290 Z",
+    { x: 0, y: height, color: gold, opacity: 0.9 }
+  );
+
+  // Gold inner frame border
   page.drawRectangle({
-    x: 34,
-    y: 34,
-    width: width - 68,
-    height: height - 68,
-    borderColor: rgb(0.85, 0.88, 0.94),
-    borderWidth: 1,
+    x: 22,
+    y: 22,
+    width: width - 44,
+    height: height - 44,
+    borderColor: gold,
+    borderWidth: 1.5,
   });
 
-  const centerText = (
+  // Prestigious Gold Award Seal on the left curve
+  const sealX = 112;
+  const sealY = height * 0.56;
+  page.drawCircle({
+    x: sealX,
+    y: sealY,
+    size: 56,
+    color: gold,
+    borderColor: lightGold,
+    borderWidth: 3,
+  });
+  page.drawCircle({
+    x: sealX,
+    y: sealY,
+    size: 46,
+    color: rgb(1, 0.98, 0.92),
+    borderColor: gold,
+    borderWidth: 1.2,
+  });
+  const bestW = fontSerifItalic.widthOfTextAtSize("Best", 18);
+  page.drawText("Best", {
+    x: sealX - bestW / 2,
+    y: sealY + 10,
+    size: 18,
+    font: fontSerifItalic,
+    color: navy,
+  });
+  const awardW = fontBold.widthOfTextAtSize("AWARD", 11);
+  page.drawText("AWARD", {
+    x: sealX - awardW / 2,
+    y: sealY - 6,
+    size: 11,
+    font: fontBold,
+    color: darkText,
+  });
+  const yearStr = new Date().getFullYear().toString();
+  const yearW = fontRegular.widthOfTextAtSize(yearStr, 10);
+  page.drawText(yearStr, {
+    x: sealX - yearW / 2,
+    y: sealY - 21,
+    size: 10,
+    font: fontRegular,
+    color: mutedText,
+  });
+
+  // Content area centered in the right-hand white space (x from 230 to width - 40)
+  const contentCenterX = 230 + (width - 270) / 2;
+  const centerContent = (
     text: string,
     yPos: number,
     size: number,
     font: typeof fontBold,
-    color = rgb(0.09, 0.125, 0.2)
+    color = darkText
   ) => {
     const textWidth = font.widthOfTextAtSize(text, size);
     page.drawText(text, {
-      x: (width - textWidth) / 2,
+      x: contentCenterX - textWidth / 2,
       y: yPos,
       size,
       font,
@@ -326,70 +818,135 @@ export async function generateCertificatePdf(params: {
     });
   };
 
-  centerText(
-    (params.companyName || "HR LEARNING HUB").toUpperCase(),
-    height - 95,
-    12,
-    fontBold,
-    primary
-  );
-  centerText(
-    "CERTIFICATE OF COMPLETION",
-    height - 150,
-    28,
-    fontBold,
-    rgb(0.09, 0.145, 0.33)
-  );
-  centerText(
-    "This is proudly presented to",
-    height - 205,
-    13,
-    fontRegular,
-    rgb(0.4, 0.45, 0.52)
-  );
-  centerText(
-    params.learnerName || "Learner Name",
-    height - 260,
-    32,
-    fontBold,
-    primary
-  );
-  centerText(
-    "for successfully completing the HR training program",
-    height - 310,
-    13,
-    fontRegular,
-    rgb(0.4, 0.45, 0.52)
-  );
-  centerText(
-    params.courseName || "HR Mastery Course",
-    height - 355,
-    20,
-    fontBold,
-    rgb(0.09, 0.125, 0.2)
-  );
+  // Official Company Logo & Name prominently at the top
+  const certLogo = await embedHrsLogo(pdfDoc);
+  const companyTitle = (
+    params.companyName || "HORIZON TECH SOLUTIONS"
+  ).toUpperCase();
+  const companyTitleW = fontBold.widthOfTextAtSize(companyTitle, 13);
+  if (certLogo) {
+    const logoW = 36;
+    const logoH = (certLogo.height / certLogo.width) * logoW;
+    const totalHeaderW = logoW + 10 + companyTitleW;
+    const headerStartX = contentCenterX - totalHeaderW / 2;
+    page.drawImage(certLogo, {
+      x: headerStartX,
+      y: height - 52 - logoH / 2,
+      width: logoW,
+      height: logoH,
+    });
+    page.drawText(companyTitle, {
+      x: headerStartX + logoW + 10,
+      y: height - 56,
+      size: 13,
+      font: fontBold,
+      color: navy,
+    });
+  } else {
+    centerContent(companyTitle, height - 56, 13, fontBold, navy);
+  }
 
-  // Date & Signature
-  page.drawText(`Completion Date: ${params.completionDate}`, {
-    x: 90,
-    y: 95,
-    size: 11,
-    font: fontRegular,
-    color: rgb(0.3, 0.35, 0.42),
-  });
-
+  // Title: CERTIFICATE — OF ACHIEVEMENT —
+  centerContent("CERTIFICATE", height - 122, 34, fontBold, darkText);
+  const subTitle = "OF ACHIEVEMENT";
+  const subW = fontRegular.widthOfTextAtSize(subTitle, 12);
+  centerContent(subTitle, height - 148, 12, fontRegular, mutedText);
   page.drawLine({
-    start: { x: width - 270, y: 115 },
-    end: { x: width - 90, y: 115 },
-    thickness: 1,
-    color: rgb(0.6, 0.65, 0.72),
+    start: { x: contentCenterX - subW / 2 - 55, y: height - 144 },
+    end: { x: contentCenterX - subW / 2 - 12, y: height - 144 },
+    thickness: 0.9,
+    color: mutedText,
   });
-  page.drawText("Director of HR Academy", {
-    x: width - 245,
-    y: 95,
-    size: 11,
-    font: fontBold,
-    color: rgb(0.09, 0.125, 0.2),
+  page.drawLine({
+    start: { x: contentCenterX + subW / 2 + 12, y: height - 144 },
+    end: { x: contentCenterX + subW / 2 + 55, y: height - 144 },
+    thickness: 0.9,
+    color: mutedText,
+  });
+
+  centerContent(
+    "THIS CERTIFICATE IS PRESENTED TO",
+    height - 212,
+    11.5,
+    fontRegular,
+    mutedText
+  );
+
+  // Recipient Name in elegant italic serif
+  centerContent(
+    params.learnerName || "Learner Name",
+    height - 266,
+    36,
+    fontSerifItalic,
+    navy
+  );
+
+  centerContent(
+    `For successfully completing "${params.courseName || "HR Mastery Course"}"`,
+    height - 322,
+    12.5,
+    fontBold,
+    darkText
+  );
+  centerContent(
+    `Presented by ${(params.companyName || "HR Learning Hub").toUpperCase()} in recognition of dedication and excellence.`,
+    height - 344,
+    10.5,
+    fontRegular,
+    mutedText
+  );
+
+  // Bottom-left Signature & Bottom-right Date
+  const sigCenterX = contentCenterX - 135;
+  page.drawSvgPath(
+    "M 0 18 C 10 2 22 0 18 14 C 14 24 28 20 36 10 C 42 4 48 14 56 11 C 64 8 72 14 84 8",
+    {
+      x: sigCenterX - 42,
+      y: 128,
+      borderColor: navy,
+      borderWidth: 1.3,
+    }
+  );
+  page.drawLine({
+    start: { x: sigCenterX - 65, y: 102 },
+    end: { x: sigCenterX + 65, y: 102 },
+    thickness: 1,
+    color: darkText,
+  });
+  const sigLabel = "Director of HR Academy";
+  const sigLabelW = fontRegular.widthOfTextAtSize(sigLabel, 10);
+  page.drawText(sigLabel, {
+    x: sigCenterX - sigLabelW / 2,
+    y: 86,
+    size: 10,
+    font: fontRegular,
+    color: mutedText,
+  });
+
+  const dateCenterX = contentCenterX + 135;
+  const dateStr = params.completionDate || "2026-12-24";
+  const dateValW = fontRegular.widthOfTextAtSize(dateStr, 10.5);
+  page.drawText(dateStr, {
+    x: dateCenterX - dateValW / 2,
+    y: 110,
+    size: 10.5,
+    font: fontRegular,
+    color: darkText,
+  });
+  page.drawLine({
+    start: { x: dateCenterX - 65, y: 102 },
+    end: { x: dateCenterX + 65, y: 102 },
+    thickness: 1,
+    color: darkText,
+  });
+  const dateLabel = "Date";
+  const dateLabelW = fontRegular.widthOfTextAtSize(dateLabel, 10);
+  page.drawText(dateLabel, {
+    x: dateCenterX - dateLabelW / 2,
+    y: 86,
+    size: 10,
+    font: fontRegular,
+    color: mutedText,
   });
 
   return pdfDoc.save();
