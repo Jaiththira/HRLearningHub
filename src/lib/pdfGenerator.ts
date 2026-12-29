@@ -290,6 +290,9 @@ export async function generateHRDocumentPdf(
   const mRight = layout.marginRight;
   const mTop = layout.marginTop;
 
+  const headerOffsetX = layout.headerOffsetX || 0;
+  const headerOffsetY = layout.headerOffsetY || 0;
+
   // --- Top corporate HRS logo ---
   const logoImage = await embedHrsLogo(
     pdfDoc,
@@ -320,7 +323,8 @@ export async function generateHRDocumentPdf(
   const compWebText = fields.companyWebsite || "www.horizontech.io";
   const headerAlign = layout.headerAlign || "left";
   const headerLineGap = layout.headerLineSpacing || 12;
-  const compNameW = fontBold.widthOfTextAtSize(compNameText, 16);
+  const headerFontSize = layout.headerFontSize || 16;
+  const compNameW = fontBold.widthOfTextAtSize(compNameText, headerFontSize);
   const compWebW = fontRegular.widthOfTextAtSize(compWebText, 9.5);
   const compNameX =
     headerAlign === "left"
@@ -334,15 +338,15 @@ export async function generateHRDocumentPdf(
       : getAlignedX(headerAlign, compWebW, width, mLeft, mRight);
 
   page.drawText(compNameText, {
-    x: compNameX,
-    y: height - mTop - 16,
-    size: 16,
+    x: compNameX + headerOffsetX,
+    y: height - mTop - 16 + headerOffsetY,
+    size: headerFontSize,
     font: fontBold,
     color: navy,
   });
   page.drawText(compWebText, {
-    x: compWebX,
-    y: height - mTop - 16 - headerLineGap - 4,
+    x: compWebX + headerOffsetX,
+    y: height - mTop - 16 - headerLineGap - 4 + headerOffsetY,
     size: 9.5,
     font: fontRegular,
     color: mutedText,
@@ -368,26 +372,37 @@ export async function generateHRDocumentPdf(
   }
 
   // --- Double horizontal divider ---
-  const dividerY = contactY - 6;
+  const dividerY = contactY - 6 + (layout.dividerOffsetY || 0);
+  const divStartX = mLeft + (layout.dividerOffsetX || 0);
+  const divEndX = Math.min(
+    width - mRight,
+    divStartX + (layout.dividerWidth || width - mLeft - mRight)
+  );
+  const divColor = layout.dividerColor
+    ? hexToRgb(layout.dividerColor)
+    : accent;
+  const divThickness = layout.dividerThickness || 1.5;
   page.drawLine({
-    start: { x: mLeft, y: dividerY },
-    end: { x: width - mRight, y: dividerY },
-    thickness: 1.5,
-    color: accent,
+    start: { x: divStartX, y: dividerY },
+    end: { x: divEndX, y: dividerY },
+    thickness: divThickness,
+    color: divColor,
   });
   page.drawLine({
-    start: { x: mLeft, y: dividerY - 4 },
-    end: { x: width - mRight, y: dividerY - 4 },
-    thickness: 0.6,
+    start: { x: divStartX, y: dividerY - 4 },
+    end: { x: divEndX, y: dividerY - 4 },
+    thickness: Math.max(0.5, divThickness * 0.4),
     color: lightBlue,
   });
 
   // --- Document Title ---
   const title = DOC_TITLES[fields.docType];
   const titleWidth = fontBold.widthOfTextAtSize(title, 20);
-  const titleY = dividerY - layout.sectionSpacing - 20;
+  const titleY = dividerY - layout.sectionSpacing - 20 + (layout.titleOffsetY || 0);
   page.drawText(title, {
-    x: getAlignedX(layout.titleAlign, titleWidth, width, mLeft, mRight),
+    x:
+      getAlignedX(layout.titleAlign, titleWidth, width, mLeft, mRight) +
+      (layout.titleOffsetX || 0),
     y: titleY,
     size: 20,
     font: fontBold,
@@ -395,11 +410,13 @@ export async function generateHRDocumentPdf(
   });
 
   // --- Recipient & Date ---
-  const metaY = titleY - layout.sectionSpacing - 18;
+  const recOffsetX = layout.recipientOffsetX || 0;
+  const recOffsetY = layout.recipientOffsetY || 0;
+  const metaY = titleY - layout.sectionSpacing - 18 + recOffsetY;
   const dateLabel = formatDisplayDate(fields.issueDate);
   const dateWidth = fontRegular.widthOfTextAtSize(dateLabel, 10);
   page.drawText(dateLabel, {
-    x: width - mRight - dateWidth,
+    x: width - mRight - dateWidth + recOffsetX,
     y: metaY,
     size: 10,
     font: fontRegular,
@@ -415,7 +432,7 @@ export async function generateHRDocumentPdf(
   ) => {
     const w = font.widthOfTextAtSize(text, size);
     page.drawText(text, {
-      x: getAlignedX(layout.recipientAlign, w, width, mLeft, mRight),
+      x: getAlignedX(layout.recipientAlign, w, width, mLeft, mRight) + recOffsetX,
       y: yPos,
       size,
       font,
@@ -443,7 +460,7 @@ export async function generateHRDocumentPdf(
     y -= layout.lineSpacing - 1;
   }
 
-  y -= layout.sectionSpacing;
+  y -= layout.sectionSpacing - (layout.bodyOffsetY || 0);
 
   // --- Document-type-specific salutation, intro, bullets, and closing ---
   const name = fields.candidateName || "Candidate";

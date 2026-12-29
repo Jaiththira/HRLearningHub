@@ -8,7 +8,9 @@ import {
   Eye,
   FileText,
   LayoutTemplate,
+  Maximize2,
   MousePointerClick,
+  Move,
   RefreshCw,
   RotateCcw,
   Sliders,
@@ -24,6 +26,32 @@ import {
 import { SignatureExtractorModal } from "@/components/SignatureExtractorModal";
 import { TemplateGalleryModal } from "@/components/TemplateGalleryModal";
 
+type HeaderElementKey = "companyName" | "companyWebsite" | "companyPhone" | "companyEmail" | "companyAddress";
+
+interface HeaderElementStyle {
+  align: PdfAlignment;
+  size: number;
+  line: number;
+  x: number;
+  y: number;
+}
+
+const DEFAULT_HEADER_ELEMENT_STYLES: Record<HeaderElementKey, HeaderElementStyle> = {
+  companyName: { align: "left", size: 14, line: 16, x: 0, y: 0 },
+  companyWebsite: { align: "left", size: 10, line: 14, x: 0, y: 0 },
+  companyPhone: { align: "right", size: 9, line: 12, x: 0, y: 0 },
+  companyEmail: { align: "right", size: 9, line: 12, x: 0, y: 0 },
+  companyAddress: { align: "right", size: 9, line: 12, x: 0, y: 0 },
+};
+
+const HEADER_ELEMENT_LABELS: { key: HeaderElementKey; label: string }[] = [
+  { key: "companyName", label: "Name" },
+  { key: "companyWebsite", label: "Website" },
+  { key: "companyPhone", label: "Phone" },
+  { key: "companyEmail", label: "Email" },
+  { key: "companyAddress", label: "Address" },
+];
+
 type SelectableSection =
   | "header"
   | "logo"
@@ -31,6 +59,7 @@ type SelectableSection =
   | "recipient"
   | "body"
   | "signature"
+  | "divider"
   | "page"
   | null;
 
@@ -83,11 +112,59 @@ export function InteractivePdfEditor({
   const [selected, setSelected] = useState<SelectableSection>(null);
   const [sigModalOpen, setSigModalOpen] = useState(false);
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
+  const [activeHeaderEl, setActiveHeaderEl] = useState<HeaderElementKey>("companyName");
+  const [headerElStyles, setHeaderElStyles] = useState<Record<HeaderElementKey, HeaderElementStyle>>(
+    DEFAULT_HEADER_ELEMENT_STYLES
+  );
+  const [fitToPage, setFitToPage] = useState(true);
+  const [fitScale, setFitScale] = useState(1);
+  const previewContainerRef = useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    if (!fitToPage || !previewContainerRef.current) {
+      setFitScale(1);
+      return;
+    }
+    const updateScale = () => {
+      if (!previewContainerRef.current) return;
+      const availH = previewContainerRef.current.clientHeight - 24;
+      const availW = previewContainerRef.current.clientWidth - 24;
+      const scaleH = availH / 842;
+      const scaleW = availW / 595;
+      setFitScale(Math.max(0.4, Math.min(1, scaleH, scaleW)));
+    };
+    updateScale();
+    const observer = new ResizeObserver(updateScale);
+    observer.observe(previewContainerRef.current);
+    return () => observer.disconnect();
+  }, [fitToPage]);
+
+  const updateHeaderElStyle = <K extends keyof HeaderElementStyle>(
+    key: K,
+    value: HeaderElementStyle[K]
+  ) => {
+    setHeaderElStyles((prev) => ({
+      ...prev,
+      [activeHeaderEl]: { ...prev[activeHeaderEl], [key]: value },
+    }));
+  };
   const pageRef = useRef<HTMLDivElement>(null);
 
   const startDrag = (
     e: React.MouseEvent,
-    type: "move-logo" | "resize-logo" | "move-sig" | "resize-sig"
+    type:
+      | "move-logo"
+      | "resize-logo"
+      | "move-sig"
+      | "resize-sig"
+      | "move-header"
+      | "resize-header"
+      | "resize-divider-left"
+      | "resize-divider-right"
+      | "move-recipient"
+      | "move-body"
+      | "move-title"
+      | "move-divider"
   ) => {
     e.stopPropagation();
     e.preventDefault();
@@ -99,11 +176,52 @@ export function InteractivePdfEditor({
     const initSigX = layout.signatureOffsetX;
     const initSigY = layout.signatureOffsetY;
     const initSigSize = layout.signatureSize;
+    const initHeaderX = layout.headerOffsetX || 0;
+    const initHeaderY = layout.headerOffsetY || 0;
+    const initHeaderSize = headerElStyles.companyName.size;
+    const initDivX = layout.dividerOffsetX || 0;
+    const initDivY = layout.dividerOffsetY || 0;
+    const initDivW = layout.dividerWidth || 495;
+    const initRecX = layout.recipientOffsetX || 0;
+    const initRecY = layout.recipientOffsetY || 0;
+    const initBodyX = layout.bodyOffsetX || 0;
+    const initBodyY = layout.bodyOffsetY || 0;
+    const initTitleX = layout.titleOffsetX || 0;
+    const initTitleY = layout.titleOffsetY || 0;
 
     const onMouseMove = (ev: MouseEvent) => {
       const dx = ev.clientX - startX;
       const dy = ev.clientY - startY;
-      if (type === "move-logo") {
+      if (type === "move-divider") {
+        updateLayout("dividerOffsetX", Math.max(-40, Math.min(200, initDivX + dx)));
+        updateLayout("dividerOffsetY", Math.max(-40, Math.min(40, initDivY - dy)));
+      } else if (type === "move-title") {
+        updateLayout("titleOffsetX", Math.max(-120, Math.min(120, initTitleX + dx)));
+        updateLayout("titleOffsetY", Math.max(-60, Math.min(60, initTitleY - dy)));
+      } else if (type === "move-recipient") {
+        updateLayout("recipientOffsetX", Math.max(-80, Math.min(120, initRecX + dx)));
+        updateLayout("recipientOffsetY", Math.max(-80, Math.min(80, initRecY - dy)));
+      } else if (type === "move-body") {
+        updateLayout("bodyOffsetX", Math.max(-80, Math.min(120, initBodyX + dx)));
+        updateLayout("bodyOffsetY", Math.max(-80, Math.min(80, initBodyY - dy)));
+      } else if (type === "resize-divider-right") {
+        updateLayout("dividerWidth", Math.max(120, Math.min(540, initDivW + dx * 1.2)));
+      } else if (type === "resize-divider-left") {
+        const nextX = Math.max(-30, Math.min(200, initDivX + dx));
+        const nextW = Math.max(120, Math.min(540, initDivW - dx));
+        updateLayout("dividerOffsetX", nextX);
+        updateLayout("dividerWidth", nextW);
+      } else if (type === "resize-header") {
+        const nextSize = Math.max(8, Math.min(26, Math.round(initHeaderSize + dx * 0.15)));
+        setHeaderElStyles((prev) => ({
+          ...prev,
+          companyName: { ...prev.companyName, size: nextSize },
+        }));
+        updateLayout("headerFontSize", nextSize);
+      } else if (type === "move-header") {
+        updateLayout("headerOffsetX", Math.max(-80, Math.min(120, initHeaderX + dx)));
+        updateLayout("headerOffsetY", Math.max(-40, Math.min(60, initHeaderY - dy)));
+      } else if (type === "move-logo") {
         updateLayout("logoOffsetX", Math.max(-60, Math.min(80, initLogoX + dx)));
         updateLayout("logoOffsetY", Math.max(-40, Math.min(40, initLogoY - dy)));
       } else if (type === "resize-logo") {
@@ -230,6 +348,18 @@ export function InteractivePdfEditor({
           </button>
           <button
             type="button"
+            onClick={() => setFitToPage((v) => !v)}
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
+              fitToPage
+                ? "bg-[#189A99] text-white"
+                : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+            }`}
+          >
+            <Maximize2 className="w-3.5 h-3.5" />
+            Fit to Page
+          </button>
+          <button
+            type="button"
             onClick={resetLayout}
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200"
           >
@@ -267,37 +397,85 @@ export function InteractivePdfEditor({
 
       {/* Contextual Floating Toolbar for Selected Element */}
       {mode === "interactive" && selected && (
-        <div className="mb-3 p-2.5 rounded-xl bg-slate-50 border border-blue-200 flex flex-wrap items-center gap-3 text-xs">
+        <div className="mb-2 p-2 rounded-xl bg-slate-50 border border-blue-200 flex flex-wrap items-center gap-2 text-xs">
           <span className="font-bold uppercase tracking-wider text-[10px] text-[#2563EB]">
             {selected === "page" ? "Page Margins & Spacing" : `${selected} selected`}
           </span>
 
           {selected === "header" && (
-            <>
-              <div className="inline-flex items-center rounded-lg bg-slate-100 p-0.5">
-                {(
-                  [
-                    ["left", AlignLeft],
-                    ["center", AlignCenter],
-                    ["right", AlignRight],
-                  ] as const
-                ).map(([align, Icon]) => (
+            <div className="flex flex-col gap-1.5 flex-1 min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {HEADER_ELEMENT_LABELS.map((el) => (
                   <button
-                    key={align}
+                    key={el.key}
                     type="button"
-                    onClick={() => updateLayout("headerAlign", align)}
-                    title={`Align header ${align}`}
-                    className={`p-1 rounded-md transition-colors ${
-                      (layout.headerAlign || "left") === align
-                        ? "bg-[#2563EB] text-white"
-                        : "text-slate-600 hover:bg-slate-200"
+                    onClick={() => setActiveHeaderEl(el.key)}
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-semibold transition-colors ${
+                      activeHeaderEl === el.key
+                        ? "bg-[#189A99] text-white"
+                        : "bg-slate-200/70 text-slate-600 hover:bg-slate-200"
                     }`}
                   >
-                    <Icon className="w-3.5 h-3.5" />
+                    {el.label}
                   </button>
                 ))}
+                <div className="inline-flex items-center rounded-lg bg-slate-100 p-0.5 ml-auto shrink-0">
+                  {(
+                    [
+                      ["left", AlignLeft],
+                      ["center", AlignCenter],
+                      ["right", AlignRight],
+                    ] as const
+                  ).map(([align, Icon]) => (
+                    <button
+                      key={align}
+                      type="button"
+                      onClick={() => updateHeaderElStyle("align", align)}
+                      title={`Align ${activeHeaderEl} ${align}`}
+                      className={`p-1 rounded-md transition-colors ${
+                        headerElStyles[activeHeaderEl].align === align
+                          ? "bg-[#2563EB] text-white"
+                          : "text-slate-600 hover:bg-slate-200"
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                    </button>
+                  ))}
+                </div>
               </div>
-            </>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {(
+                  [
+                    ["size", "Size", 7, 24],
+                    ["line", "Line", 8, 24],
+                    ["x", "X Pos", -80, 120],
+                    ["y", "Y Pos", -40, 60],
+                  ] as const
+                ).map(([key, label, min, max]) => (
+                  <label
+                    key={key}
+                    className="flex flex-col text-[10px] leading-tight text-slate-600"
+                  >
+                    <span className="flex justify-between">
+                      <span>{label}</span>
+                      <span className="font-mono">
+                        {headerElStyles[activeHeaderEl][key]}pt
+                      </span>
+                    </span>
+                    <input
+                      type="range"
+                      min={min}
+                      max={max}
+                      value={headerElStyles[activeHeaderEl][key]}
+                      onChange={(e) =>
+                        updateHeaderElStyle(key, Number(e.target.value))
+                      }
+                      className="w-full h-1.5 accent-[#2563EB]"
+                    />
+                  </label>
+                ))}
+              </div>
+            </div>
           )}
 
           {selected === "logo" && (
@@ -446,6 +624,34 @@ export function InteractivePdfEditor({
             </>
           )}
 
+          {selected === "divider" && (
+            <>
+              <label className="flex items-center gap-1.5 text-slate-600">
+                <span>Thickness ({layout.dividerThickness || 1.5}pt)</span>
+                <input
+                  type="range"
+                  min={1}
+                  max={6}
+                  step={0.5}
+                  value={layout.dividerThickness || 1.5}
+                  onChange={(e) =>
+                    updateLayout("dividerThickness", Number(e.target.value))
+                  }
+                  className="w-20 accent-[#2563EB]"
+                />
+              </label>
+              <label className="flex items-center gap-1.5 text-slate-600">
+                <span>Color</span>
+                <input
+                  type="color"
+                  value={layout.dividerColor || fields.brandColor || "#2563EB"}
+                  onChange={(e) => updateLayout("dividerColor", e.target.value)}
+                  className="w-6 h-6 rounded border border-slate-200 cursor-pointer"
+                />
+              </label>
+            </>
+          )}
+
           {selected === "page" && (
             <div className="w-full space-y-2 pt-1">
               <div className="flex items-center justify-between bg-white px-2.5 py-1.5 rounded-lg border border-slate-200">
@@ -534,6 +740,7 @@ export function InteractivePdfEditor({
         )
       ) : (
         <div
+          ref={previewContainerRef}
           className="flex-1 min-h-0 overflow-y-auto bg-slate-100 rounded-xl p-4 flex justify-center items-start"
           onClick={() => setSelected(null)}
         >
@@ -541,12 +748,14 @@ export function InteractivePdfEditor({
           <div
             ref={pageRef}
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-[595px] aspect-[595/842] bg-white shadow-md rounded-sm overflow-hidden select-none text-[#1C2438]"
+            className="relative w-full max-w-[595px] aspect-[595/842] bg-white shadow-md rounded-sm overflow-hidden select-none text-[#1C2438] origin-top transition-transform duration-200"
             style={{
               paddingTop: `${layout.marginTop * 0.75}px`,
               paddingBottom: `${layout.marginBottom * 0.75}px`,
               paddingLeft: `${layout.marginLeft * 0.75}px`,
               paddingRight: `${layout.marginRight * 0.75}px`,
+              transform: fitToPage ? `scale(${fitScale})` : undefined,
+              marginBottom: fitToPage ? `${-(842 * (1 - fitScale))}px` : undefined,
             }}
           >
             {/* Background: Custom Template or Decorative Blue Waves */}
@@ -580,15 +789,10 @@ export function InteractivePdfEditor({
 
             {/* Header: Logo + Company Info */}
             <div
-              onClick={() => setSelected("header")}
-              className={`relative z-10 flex items-start justify-between gap-2 cursor-pointer rounded-lg p-1 transition-shadow ${
-                selected === "header"
-                  ? "ring-2 ring-[#2563EB] bg-blue-50/30"
-                  : "hover:ring-1 hover:ring-blue-200"
-              }`}
+              className="relative z-10 flex items-start justify-between gap-2"
               style={{ lineHeight: `${layout.headerLineSpacing || 12}px` }}
             >
-              <div className="flex items-start gap-2.5 flex-1">
+              <div className="relative flex items-start gap-2.5 flex-1">
                 {!layout.hideLogo && (
                   <div
                     onClick={() => setSelected("logo")}
@@ -608,35 +812,7 @@ export function InteractivePdfEditor({
                       alt="Company Logo"
                       className="w-full h-auto object-contain pointer-events-none"
                     />
-                    {selected === "header" && (
-            <>
-              <div className="inline-flex items-center rounded-lg bg-slate-100 p-0.5">
-                {(
-                  [
-                    ["left", AlignLeft],
-                    ["center", AlignCenter],
-                    ["right", AlignRight],
-                  ] as const
-                ).map(([align, Icon]) => (
-                  <button
-                    key={align}
-                    type="button"
-                    onClick={() => updateLayout("headerAlign", align)}
-                    title={`Align header ${align}`}
-                    className={`p-1 rounded-md transition-colors ${
-                      (layout.headerAlign || "left") === align
-                        ? "bg-[#2563EB] text-white"
-                        : "text-slate-600 hover:bg-slate-200"
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-
-          {selected === "logo" && (
+                    {selected === "logo" && (
                       <div
                         onMouseDown={(e) => startDrag(e, "resize-logo")}
                         title="Drag to resize"
@@ -647,78 +823,196 @@ export function InteractivePdfEditor({
                 )}
 
                 <div
-                  className={`min-w-0 flex-1 flex flex-col ${alignClass(
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSelected("header");
+                  }}
+                  onMouseDown={(e) => startDrag(e, "move-header")}
+                  style={{
+                    transform: `translate(${(layout.headerOffsetX || 0) * 0.75}px, ${-(layout.headerOffsetY || 0) * 0.75}px)`,
+                  }}
+                  className={`relative min-w-0 flex-1 flex flex-col cursor-move rounded p-1 transition-shadow ${alignClass(
                     layout.headerAlign || "left"
-                  )}`}
+                  )} ${
+                    selected === "header"
+                      ? "ring-2 ring-[#2563EB] bg-blue-50/30"
+                      : "hover:ring-1 hover:ring-blue-200"
+                  }`}
                 >
-                  <input
-                    type="text"
-                    value={fields.companyName}
-                    onChange={(e) => updateField("companyName", e.target.value)}
-                    className={`w-full font-bold text-sm text-[#172554] uppercase bg-transparent border-b border-transparent focus:border-blue-400 focus:outline-none ${
-                      layout.headerAlign === "center"
-                        ? "text-center"
-                        : layout.headerAlign === "right"
-                          ? "text-right"
-                          : "text-left"
-                    }`}
-                  />
+                  {selected === "header" && (
+                    <div
+                      onMouseDown={(e) => startDrag(e, "resize-header")}
+                      title="Drag corner to resize company name"
+                      className="absolute -bottom-1 -right-1 z-20 w-3 h-3 bg-[#2563EB] border border-white rounded-xs cursor-nwse-resize"
+                    />
+                  )}
+                  <div className="w-full flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={fields.companyName}
+                      onChange={(e) => updateField("companyName", e.target.value)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelected("header");
+                        setActiveHeaderEl("companyName");
+                      }}
+                      style={{
+                        fontSize: `${headerElStyles.companyName.size}px`,
+                        lineHeight: `${headerElStyles.companyName.line}px`,
+                        textAlign: headerElStyles.companyName.align,
+                        transform: `translate(${headerElStyles.companyName.x * 0.75}px, ${-headerElStyles.companyName.y * 0.75}px)`,
+                      }}
+                      className="w-full font-bold text-[#172554] uppercase bg-transparent border-b border-transparent focus:border-blue-400 focus:outline-none"
+                    />
+                  </div>
                   <input
                     type="text"
                     value={fields.companyWebsite}
                     onChange={(e) =>
                       updateField("companyWebsite", e.target.value)
                     }
-                    className={`w-full text-[10px] text-slate-500 bg-transparent border-b border-transparent focus:border-blue-400 focus:outline-none ${
-                      layout.headerAlign === "center"
-                        ? "text-center"
-                        : layout.headerAlign === "right"
-                          ? "text-right"
-                          : "text-left"
-                    }`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelected("header");
+                      setActiveHeaderEl("companyWebsite");
+                    }}
+                    style={{
+                      fontSize: `${headerElStyles.companyWebsite.size}px`,
+                      lineHeight: `${headerElStyles.companyWebsite.line}px`,
+                      textAlign: headerElStyles.companyWebsite.align,
+                      transform: `translate(${headerElStyles.companyWebsite.x * 0.75}px, ${-headerElStyles.companyWebsite.y * 0.75}px)`,
+                    }}
+                    className="w-full text-slate-500 bg-transparent border-b border-transparent focus:border-blue-400 focus:outline-none"
                   />
                 </div>
               </div>
 
-              <div className="text-right text-[9px] text-slate-700 pt-7 shrink-0 w-[165px]">
+              <div className="text-right text-slate-700 pt-7 shrink-0 w-[165px]">
                 <input
                   type="text"
                   value={fields.companyPhone}
                   onChange={(e) => updateField("companyPhone", e.target.value)}
-                  className="w-full text-right bg-transparent border-b border-transparent focus:border-blue-400 focus:outline-none"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSelected("header");
+                    setActiveHeaderEl("companyPhone");
+                  }}
+                  style={{
+                    fontSize: `${headerElStyles.companyPhone.size}px`,
+                    lineHeight: `${headerElStyles.companyPhone.line}px`,
+                    textAlign: headerElStyles.companyPhone.align,
+                    transform: `translate(${headerElStyles.companyPhone.x * 0.75}px, ${-headerElStyles.companyPhone.y * 0.75}px)`,
+                  }}
+                  className="w-full bg-transparent border-b border-transparent focus:border-blue-400 focus:outline-none"
                 />
                 <input
                   type="text"
                   value={fields.companyEmail}
                   onChange={(e) => updateField("companyEmail", e.target.value)}
-                  className="w-full text-right bg-transparent border-b border-transparent focus:border-blue-400 focus:outline-none"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSelected("header");
+                    setActiveHeaderEl("companyEmail");
+                  }}
+                  style={{
+                    fontSize: `${headerElStyles.companyEmail.size}px`,
+                    lineHeight: `${headerElStyles.companyEmail.line}px`,
+                    textAlign: headerElStyles.companyEmail.align,
+                    transform: `translate(${headerElStyles.companyEmail.x * 0.75}px, ${-headerElStyles.companyEmail.y * 0.75}px)`,
+                  }}
+                  className="w-full bg-transparent border-b border-transparent focus:border-blue-400 focus:outline-none"
                 />
                 <input
                   type="text"
                   value={fields.companyAddress}
                   onChange={(e) => updateField("companyAddress", e.target.value)}
-                  className="w-full text-right bg-transparent border-b border-transparent focus:border-blue-400 focus:outline-none"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSelected("header");
+                    setActiveHeaderEl("companyAddress");
+                  }}
+                  style={{
+                    fontSize: `${headerElStyles.companyAddress.size}px`,
+                    lineHeight: `${headerElStyles.companyAddress.line}px`,
+                    textAlign: headerElStyles.companyAddress.align,
+                    transform: `translate(${headerElStyles.companyAddress.x * 0.75}px, ${-headerElStyles.companyAddress.y * 0.75}px)`,
+                  }}
+                  className="w-full bg-transparent border-b border-transparent focus:border-blue-400 focus:outline-none"
                 />
               </div>
             </div>
 
-            {/* Divider */}
+            {/* Divider with blue selection box, move handle & end handles */}
             <div
-              className="relative z-10 mt-3 mb-4 border-t-2"
-              style={{ borderColor: fields.brandColor || "#2563EB" }}
-            />
+              onClick={(e) => {
+                e.stopPropagation();
+                setSelected("divider");
+              }}
+              className={`relative z-10 mt-3 mb-4 py-1.5 rounded cursor-pointer group ${
+                selected === "divider"
+                  ? "ring-2 ring-[#2563EB] bg-blue-50/30"
+                  : "hover:ring-1 hover:ring-blue-200"
+              }`}
+              style={{
+                marginLeft: `${(layout.dividerOffsetX || 0) * 0.75}px`,
+                transform: `translateY(${-(layout.dividerOffsetY || 0) * 0.75}px)`,
+                width: `${((layout.dividerWidth || 495) / 495) * 100}%`,
+                maxWidth: "100%",
+              }}
+            >
+              <div
+                style={{
+                  borderTopWidth: `${layout.dividerThickness || 1.5}px`,
+                  borderTopStyle: "solid",
+                  borderColor:
+                    layout.dividerColor || fields.brandColor || "#2563EB",
+                }}
+              />
+              {selected === "divider" && (
+                <button
+                  type="button"
+                  onMouseDown={(e) => startDrag(e, "move-divider")}
+                  title="Drag to move divider line"
+                  className="absolute -top-2.5 left-1/2 -translate-x-1/2 z-20 p-1 rounded-full bg-[#2563EB] text-white shadow-sm cursor-move hover:bg-blue-700"
+                >
+                  <Move className="w-3 h-3" />
+                </button>
+              )}
+              <div
+                onMouseDown={(e) => startDrag(e, "resize-divider-left")}
+                title="Drag left end of line"
+                className={`absolute -left-1 top-1/2 -translate-y-1/2 w-2.5 h-2.5 bg-[#2563EB] border border-white rounded-full cursor-ew-resize transition-opacity ${
+                  selected === "divider"
+                    ? "opacity-100"
+                    : "opacity-0 group-hover:opacity-100"
+                }`}
+              />
+              <div
+                onMouseDown={(e) => startDrag(e, "resize-divider-right")}
+                title="Drag right end of line"
+                className={`absolute -right-1 top-1/2 -translate-y-1/2 w-2.5 h-2.5 bg-[#2563EB] border border-white rounded-full cursor-ew-resize transition-opacity ${
+                  selected === "divider"
+                    ? "opacity-100"
+                    : "opacity-0 group-hover:opacity-100"
+                }`}
+              />
+            </div>
 
             {/* Title */}
             <div
               onClick={() => setSelected("title")}
-              className={`relative z-10 cursor-pointer rounded px-1 py-0.5 ${alignClass(
+              onMouseDown={(e) => startDrag(e, "move-title")}
+              className={`relative z-10 cursor-move rounded px-1 py-0.5 ${alignClass(
                 layout.titleAlign
               )} ${
                 selected === "title"
                   ? "ring-2 ring-[#2563EB] bg-blue-50/30"
                   : "hover:ring-1 hover:ring-blue-200"
               }`}
-              style={{ marginBottom: `${layout.sectionSpacing * 0.7}px` }}
+              style={{
+                marginBottom: `${layout.sectionSpacing * 0.7}px`,
+                transform: `translate(${(layout.titleOffsetX || 0) * 0.75}px, ${-(layout.titleOffsetY || 0) * 0.75}px)`,
+              }}
             >
               <h3
                 className="text-base font-bold tracking-wide"
@@ -731,12 +1025,16 @@ export function InteractivePdfEditor({
             {/* Recipient + Date */}
             <div
               onClick={() => setSelected("recipient")}
-              className={`relative z-10 cursor-pointer rounded p-1 flex justify-between items-start gap-2 ${
+              onMouseDown={(e) => startDrag(e, "move-recipient")}
+              className={`relative z-10 cursor-move rounded p-1 flex justify-between items-start gap-2 ${
                 selected === "recipient"
                   ? "ring-2 ring-[#2563EB] bg-blue-50/30"
                   : "hover:ring-1 hover:ring-blue-200"
               }`}
-              style={{ marginBottom: `${layout.sectionSpacing * 0.7}px` }}
+              style={{
+                marginBottom: `${layout.sectionSpacing * 0.7}px`,
+                transform: `translate(${(layout.recipientOffsetX || 0) * 0.75}px, ${-(layout.recipientOffsetY || 0) * 0.75}px)`,
+              }}
             >
               <div
                 className={`flex-1 flex flex-col ${alignClass(
@@ -776,7 +1074,8 @@ export function InteractivePdfEditor({
             {/* Body */}
             <div
               onClick={() => setSelected("body")}
-              className={`relative z-10 cursor-pointer rounded p-1 flex flex-col ${alignClass(
+              onMouseDown={(e) => startDrag(e, "move-body")}
+              className={`relative z-10 cursor-move rounded p-1 flex flex-col ${alignClass(
                 layout.bodyAlign
               )} ${
                 selected === "body"
@@ -786,6 +1085,7 @@ export function InteractivePdfEditor({
               style={{
                 lineHeight: `${layout.lineSpacing}px`,
                 gap: `${layout.paragraphSpacing * 0.45}px`,
+                transform: `translate(${(layout.bodyOffsetX || 0) * 0.75}px, ${-(layout.bodyOffsetY || 0) * 0.75}px)`,
               }}
             >
               <input

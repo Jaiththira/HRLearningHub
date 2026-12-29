@@ -1,14 +1,3 @@
-export type NavRoute =
-  | "/"
-  | "/courses"
-  | "/recruitment"
-  | "/documents"
-  | "/simulator"
-  | "/quizzes"
-  | "/certificates"
-  | "/trainer"
-  | "/settings";
-
 export interface UserProfile {
   name: string;
   role: string;
@@ -113,6 +102,20 @@ export interface PdfLayoutSettings {
   customTemplateDataUrl?: string | null;
   headerAlign?: PdfAlignment;
   headerLineSpacing?: number;
+  headerOffsetX?: number;
+  headerOffsetY?: number;
+  headerFontSize?: number;
+  dividerOffsetX?: number;
+  dividerWidth?: number;
+  recipientOffsetX?: number;
+  recipientOffsetY?: number;
+  bodyOffsetX?: number;
+  bodyOffsetY?: number;
+  titleOffsetX?: number;
+  titleOffsetY?: number;
+  dividerOffsetY?: number;
+  dividerThickness?: number;
+  dividerColor?: string;
 }
 
 export const DEFAULT_PDF_LAYOUT: PdfLayoutSettings = {
@@ -141,6 +144,20 @@ export const DEFAULT_PDF_LAYOUT: PdfLayoutSettings = {
   customTemplateDataUrl: null,
   headerAlign: "left",
   headerLineSpacing: 12,
+  headerOffsetX: 0,
+  headerOffsetY: 0,
+  headerFontSize: 16,
+  dividerOffsetX: 0,
+  dividerWidth: 495,
+  recipientOffsetX: 0,
+  recipientOffsetY: 0,
+  bodyOffsetX: 0,
+  bodyOffsetY: 0,
+  titleOffsetX: 0,
+  titleOffsetY: 0,
+  dividerOffsetY: 0,
+  dividerThickness: 1.5,
+  dividerColor: "",
 };
 
 export interface DocumentFields {
