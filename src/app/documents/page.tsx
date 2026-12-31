@@ -220,16 +220,19 @@ export default function DocumentBuilderPage() {
     string | null
   >(null);
   const pdfUrlRef = useRef<string | null>(null);
+  const renderSeqRef = useRef(0);
 
   const currentSnapshot = JSON.stringify(fields);
   const hasPendingChanges =
     lastRenderedSnapshot !== null && currentSnapshot !== lastRenderedSnapshot;
 
   const generatePreview = useCallback(async (targetFields: DocumentFields) => {
+    const seq = ++renderSeqRef.current;
     setGenerating(true);
     setPdfError(null);
     try {
       const bytes = await generateHRDocumentPdf(targetFields);
+      if (seq !== renderSeqRef.current) return;
       const blob = new Blob([new Uint8Array(bytes)], {
         type: "application/pdf",
       });
@@ -241,23 +244,32 @@ export default function DocumentBuilderPage() {
       setPdfUrl(nextUrl);
       setLastRenderedSnapshot(JSON.stringify(targetFields));
     } catch (err) {
+      if (seq !== renderSeqRef.current) return;
       setPdfError(
         err instanceof Error ? err.message : "Failed to generate PDF"
       );
     } finally {
-      setGenerating(false);
+      if (seq === renderSeqRef.current) {
+        setGenerating(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    generatePreview(fields);
+    const timer = setTimeout(() => {
+      generatePreview(fields);
+    }, 250);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentSnapshot, generatePreview]);
+
+  useEffect(() => {
     return () => {
       if (pdfUrlRef.current) {
         URL.revokeObjectURL(pdfUrlRef.current);
         pdfUrlRef.current = null;
       }
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleDownload = async () => {

@@ -5,10 +5,12 @@ import {
   AlignCenter,
   AlignLeft,
   AlignRight,
+  Expand,
   Eye,
   FileText,
   LayoutTemplate,
   Maximize2,
+  Minimize2,
   MousePointerClick,
   Move,
   RefreshCw,
@@ -118,6 +120,7 @@ export function InteractivePdfEditor({
   );
   const [fitToPage, setFitToPage] = useState(true);
   const [fitScale, setFitScale] = useState(1);
+  const [isExpanded, setIsExpanded] = useState(false);
   const previewContainerRef = useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
@@ -127,17 +130,17 @@ export function InteractivePdfEditor({
     }
     const updateScale = () => {
       if (!previewContainerRef.current) return;
-      const availH = previewContainerRef.current.clientHeight - 24;
-      const availW = previewContainerRef.current.clientWidth - 24;
+      const availH = previewContainerRef.current.clientHeight - 32;
+      const availW = previewContainerRef.current.clientWidth - 32;
       const scaleH = availH / 842;
       const scaleW = availW / 595;
-      setFitScale(Math.max(0.4, Math.min(1, scaleH, scaleW)));
+      setFitScale(Math.max(0.25, Math.min(1, scaleH, scaleW)));
     };
     updateScale();
     const observer = new ResizeObserver(updateScale);
     observer.observe(previewContainerRef.current);
     return () => observer.disconnect();
-  }, [fitToPage]);
+  }, [fitToPage, isExpanded]);
 
   const updateHeaderElStyle = <K extends keyof HeaderElementStyle>(
     key: K,
@@ -222,18 +225,13 @@ export function InteractivePdfEditor({
         updateLayout("headerOffsetX", Math.max(-80, Math.min(120, initHeaderX + dx)));
         updateLayout("headerOffsetY", Math.max(-40, Math.min(60, initHeaderY - dy)));
       } else if (type === "move-logo") {
-        updateLayout("logoOffsetX", Math.max(-60, Math.min(80, initLogoX + dx)));
-        updateLayout("logoOffsetY", Math.max(-40, Math.min(40, initLogoY - dy)));
+        updateLayout("logoOffsetY", Math.max(-100, Math.min(100, initLogoY - dy)));
       } else if (type === "resize-logo") {
         updateLayout("logoSize", Math.max(28, Math.min(110, initLogoSize + dx)));
       } else if (type === "move-sig") {
         updateLayout(
-          "signatureOffsetX",
-          Math.max(-80, Math.min(80, initSigX + dx))
-        );
-        updateLayout(
           "signatureOffsetY",
-          Math.max(-30, Math.min(80, initSigY - dy))
+          Math.max(-60, Math.min(160, initSigY - dy))
         );
       } else if (type === "resize-sig") {
         updateLayout(
@@ -295,7 +293,13 @@ export function InteractivePdfEditor({
   const logoSrc = layout.customLogoDataUrl || "/hrs-logo.png";
 
   return (
-    <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex flex-col min-h-[720px] xl:min-h-0 xl:h-full xl:overflow-hidden">
+    <div
+      className={
+        isExpanded
+          ? "fixed inset-0 z-50 bg-white p-5 flex flex-col overflow-hidden"
+          : "bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex flex-col min-h-[720px] xl:min-h-0 xl:h-full xl:overflow-hidden"
+      }
+    >
       {/* Top Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-100">
         <div className="flex items-center gap-2 text-sm font-semibold text-[#172033]">
@@ -314,22 +318,22 @@ export function InteractivePdfEditor({
           )}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-2 flex-nowrap overflow-x-auto">
           <button
             type="button"
             onClick={onUpdatePreview}
             disabled={!hasPendingChanges || generating}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#2563EB] text-white hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 bg-[#2563EB] text-white hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${generating ? "animate-spin" : ""}`} />
+            <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${generating ? "animate-spin" : ""}`} />
             {generating ? "Updating..." : "Update PDF Preview"}
           </button>
           <button
             type="button"
             onClick={() => setTemplateModalOpen(true)}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200"
+            className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors"
           >
-            <LayoutTemplate className="w-3.5 h-3.5 text-[#2563EB]" />
+            <LayoutTemplate className="w-3.5 h-3.5 shrink-0 text-[#2563EB]" />
             Templates
           </button>
           <button
@@ -337,58 +341,74 @@ export function InteractivePdfEditor({
             onClick={() =>
               setSelected((prev) => (prev === "page" ? null : "page"))
             }
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
+            className={`inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
               selected === "page"
                 ? "bg-[#2563EB] text-white"
                 : "bg-slate-100 text-slate-700 hover:bg-slate-200"
             }`}
           >
-            <Sliders className="w-3.5 h-3.5" />
+            <Sliders className="w-3.5 h-3.5 shrink-0" />
             Margins &amp; Spacing
           </button>
           <button
             type="button"
             onClick={() => setFitToPage((v) => !v)}
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
+            className={`inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
               fitToPage
                 ? "bg-[#189A99] text-white"
                 : "bg-slate-100 text-slate-700 hover:bg-slate-200"
             }`}
           >
-            <Maximize2 className="w-3.5 h-3.5" />
+            <Maximize2 className="w-3.5 h-3.5 shrink-0" />
             Fit to Page
           </button>
           <button
             type="button"
-            onClick={resetLayout}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200"
+            onClick={() => setIsExpanded((v) => !v)}
+            className={`inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+              isExpanded
+                ? "bg-[#189A99] text-white"
+                : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+            }`}
           >
-            <RotateCcw className="w-3.5 h-3.5" />
+            {isExpanded ? (
+              <Minimize2 className="w-3.5 h-3.5 shrink-0" />
+            ) : (
+              <Expand className="w-3.5 h-3.5 shrink-0" />
+            )}
+            {isExpanded ? "Collapse" : "Expand"}
+          </button>
+          <button
+            type="button"
+            onClick={resetLayout}
+            className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors"
+          >
+            <RotateCcw className="w-3.5 h-3.5 shrink-0" />
             Reset
           </button>
-          <div className="inline-flex rounded-lg bg-slate-100 p-0.5">
+          <div className="inline-flex items-center h-8 rounded-lg bg-slate-100 p-0.5 shrink-0">
             <button
               type="button"
               onClick={() => setMode("interactive")}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold ${
+              className={`inline-flex items-center justify-center gap-1.5 h-7 px-2.5 rounded-md text-xs font-semibold whitespace-nowrap transition-colors ${
                 mode === "interactive"
                   ? "bg-white text-[#172033] shadow-xs"
                   : "text-slate-600"
               }`}
             >
-              <MousePointerClick className="w-3.5 h-3.5" />
+              <MousePointerClick className="w-3.5 h-3.5 shrink-0" />
               Edit
             </button>
             <button
               type="button"
               onClick={() => setMode("pdf")}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold ${
+              className={`inline-flex items-center justify-center gap-1.5 h-7 px-2.5 rounded-md text-xs font-semibold whitespace-nowrap transition-colors ${
                 mode === "pdf"
                   ? "bg-white text-[#172033] shadow-xs"
                   : "text-slate-600"
               }`}
             >
-              <Eye className="w-3.5 h-3.5" />
+              <Eye className="w-3.5 h-3.5 shrink-0" />
               PDF
             </button>
           </div>
@@ -741,23 +761,30 @@ export function InteractivePdfEditor({
       ) : (
         <div
           ref={previewContainerRef}
-          className="flex-1 min-h-0 overflow-y-auto bg-slate-100 rounded-xl p-4 flex justify-center items-start"
+          className="flex-1 min-h-0 overflow-auto bg-slate-100 rounded-xl p-4 flex justify-center items-start"
           onClick={() => setSelected(null)}
         >
-          {/* Interactive A4 Page */}
+          {/* Scaled wrapper matching exact A4 proportions */}
           <div
-            ref={pageRef}
-            onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-[595px] aspect-[595/842] bg-white shadow-md rounded-sm overflow-hidden select-none text-[#1C2438] origin-top transition-transform duration-200"
             style={{
-              paddingTop: `${layout.marginTop * 0.75}px`,
-              paddingBottom: `${layout.marginBottom * 0.75}px`,
-              paddingLeft: `${layout.marginLeft * 0.75}px`,
-              paddingRight: `${layout.marginRight * 0.75}px`,
-              transform: fitToPage ? `scale(${fitScale})` : undefined,
-              marginBottom: fitToPage ? `${-(842 * (1 - fitScale))}px` : undefined,
+              width: fitToPage ? `${595 * fitScale}px` : "595px",
+              height: fitToPage ? `${842 * fitScale}px` : "842px",
             }}
+            className="shrink-0"
           >
+            {/* Interactive A4 Page (595x842pt) */}
+            <div
+              ref={pageRef}
+              onClick={(e) => e.stopPropagation()}
+              className="relative w-[595px] h-[842px] bg-white shadow-md rounded-sm overflow-hidden select-none text-[#1C2438] origin-top-left transition-transform duration-200"
+              style={{
+                paddingTop: `${layout.marginTop}px`,
+                paddingBottom: `${layout.marginBottom}px`,
+                paddingLeft: `${layout.marginLeft}px`,
+                paddingRight: `${layout.marginRight}px`,
+                transform: fitToPage ? `scale(${fitScale})` : undefined,
+              }}
+            >
             {/* Background: Custom Template or Decorative Blue Waves */}
             {layout.templateId === "custom" && layout.customTemplateDataUrl ? (
               <img
@@ -1238,6 +1265,7 @@ export function InteractivePdfEditor({
                 />
               )}
             </div>
+          </div>
           </div>
         </div>
       )}

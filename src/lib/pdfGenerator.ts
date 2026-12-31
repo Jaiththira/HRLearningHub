@@ -398,7 +398,7 @@ export async function generateHRDocumentPdf(
   // --- Document Title ---
   const title = DOC_TITLES[fields.docType];
   const titleWidth = fontBold.widthOfTextAtSize(title, 20);
-  const titleY = dividerY - layout.sectionSpacing - 20 + (layout.titleOffsetY || 0);
+  const titleY = dividerY - layout.sectionSpacing - 10 + (layout.titleOffsetY || 0);
   page.drawText(title, {
     x:
       getAlignedX(layout.titleAlign, titleWidth, width, mLeft, mRight) +
@@ -412,7 +412,7 @@ export async function generateHRDocumentPdf(
   // --- Recipient & Date ---
   const recOffsetX = layout.recipientOffsetX || 0;
   const recOffsetY = layout.recipientOffsetY || 0;
-  const metaY = titleY - layout.sectionSpacing - 18 + recOffsetY;
+  const metaY = titleY - layout.sectionSpacing - 8 + recOffsetY;
   const dateLabel = formatDisplayDate(fields.issueDate);
   const dateWidth = fontRegular.widthOfTextAtSize(dateLabel, 10);
   page.drawText(dateLabel, {
@@ -460,7 +460,7 @@ export async function generateHRDocumentPdf(
     y -= layout.lineSpacing - 1;
   }
 
-  y -= layout.sectionSpacing - (layout.bodyOffsetY || 0);
+  y -= Math.max(4, layout.sectionSpacing - 6) - (layout.bodyOffsetY || 0);
 
   // --- Document-type-specific salutation, intro, bullets, and closing ---
   const name = fields.candidateName || "Candidate";
