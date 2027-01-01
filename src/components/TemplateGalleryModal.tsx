@@ -24,6 +24,11 @@ const TEMPLATES: {
     description: "Layered corporate blue waves top-right & bottom",
   },
   {
+    id: "navy-gold",
+    name: "Navy & Gold Wave",
+    description: "Royal navy & gold curved letterhead",
+  },
+  {
     id: "corporate-angular",
     name: "Corporate Angular",
     description: "Navy & amber angular header and footer bars",
@@ -51,6 +56,14 @@ function TemplateThumbnail({ id }: { id: PdfTemplateId }) {
       viewBox="0 0 120 160"
       className="w-full h-32 bg-white rounded-lg border border-slate-200 shadow-2xs"
     >
+      {id === "navy-gold" && (
+        <>
+          <path d="M 0 0 L 120 0 L 120 18 Q 60 6 0 18 Z" fill="#0F1F4B" />
+          <path d="M 0 18 Q 60 6 120 22 L 120 26 Q 60 11 0 22 Z" fill="#D4AF37" />
+          <path d="M 0 138 Q 60 152 120 138 L 120 160 L 0 160 Z" fill="#0F1F4B" />
+          <path d="M 0 134 Q 60 148 120 134 L 120 138 Q 60 152 0 138 Z" fill="#D4AF37" />
+        </>
+      )}
       {id === "blue-wave" && (
         <>
           <path d="M 60 0 C 80 6 100 16 120 30 L 120 0 Z" fill="#D9E8FA" />

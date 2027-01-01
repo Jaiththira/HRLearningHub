@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import {
   Plus,
   Search,
   Calendar,
+  Clock,
   Mail,
   Phone,
   Edit3,
@@ -45,6 +46,7 @@ const EMPTY_FORM: Omit<Candidate, "id"> = {
   appliedDate: "2026-12-21",
   interviewDate: "",
   interviewTime: "",
+  interviewMode: "",
   interviewer: "",
   rating: 4,
   notes: "",
@@ -58,6 +60,8 @@ export default function RecruitmentLabPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<Omit<Candidate, "id">>(EMPTY_FORM);
   const [formError, setFormError] = useState("");
+  const dateInputRef = useRef<HTMLInputElement>(null);
+  const timeInputRef = useRef<HTMLInputElement>(null);
 
   const filtered = useMemo(() => {
     return state.candidates.filter((c) => {
@@ -89,8 +93,24 @@ export default function RecruitmentLabPage() {
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.name.trim() || !form.email.trim() || !form.role.trim()) {
+    const trimmedName = form.name.trim();
+    const trimmedEmail = form.email.trim();
+    const trimmedPhone = form.phone.trim();
+
+    if (!trimmedName || !trimmedEmail || !form.role.trim()) {
       setFormError("Name, email, and job role are required.");
+      return;
+    }
+    if (!/^[a-zA-Z\s]+$/.test(trimmedName)) {
+      setFormError("Full Name must contain letters and spaces only.");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setFormError("Please enter a valid email address.");
+      return;
+    }
+    if (trimmedPhone && !/^\d{10}$/.test(trimmedPhone)) {
+      setFormError("Phone number must be exactly 10 digits.");
       return;
     }
     if (editingId) {
@@ -314,7 +334,12 @@ export default function RecruitmentLabPage() {
                   <input
                     type="text"
                     value={form.name}
-                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        name: e.target.value.replace(/[^a-zA-Z\s]/g, ""),
+                      })
+                    }
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
                     required
                   />
@@ -364,9 +389,15 @@ export default function RecruitmentLabPage() {
                   </label>
                   <input
                     type="text"
+                    inputMode="numeric"
+                    maxLength={10}
+                    placeholder="10-digit phone number"
                     value={form.phone}
                     onChange={(e) =>
-                      setForm({ ...form, phone: e.target.value })
+                      setForm({
+                        ...form,
+                        phone: e.target.value.replace(/\D/g, "").slice(0, 10),
+                      })
                     }
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
                   />
@@ -396,43 +427,89 @@ export default function RecruitmentLabPage() {
                   <label className="block text-xs font-semibold text-slate-600 mb-1">
                     Interview Date
                   </label>
-                  <input
-                    type="date"
-                    value={form.interviewDate || ""}
-                    onChange={(e) =>
-                      setForm({ ...form, interviewDate: e.target.value })
-                    }
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
-                  />
+                  <div className="relative">
+                    <input
+                      ref={dateInputRef}
+                      type="date"
+                      value={form.interviewDate || ""}
+                      onChange={(e) =>
+                        setForm({ ...form, interviewDate: e.target.value })
+                      }
+                      className="w-full px-3 py-2 pr-9 rounded-xl border border-slate-200 text-sm [&::-webkit-calendar-picker-indicator]:hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        dateInputRef.current?.showPicker?.();
+                        dateInputRef.current?.focus();
+                      }}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                      aria-label="Open date picker"
+                    >
+                      <Calendar className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1">
                     Interview Time
                   </label>
+                  <div className="relative">
+                    <input
+                      ref={timeInputRef}
+                      type="time"
+                      value={form.interviewTime || ""}
+                      onChange={(e) =>
+                        setForm({ ...form, interviewTime: e.target.value })
+                      }
+                      className="w-full px-3 py-2 pr-9 rounded-xl border border-slate-200 text-sm [&::-webkit-calendar-picker-indicator]:hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        timeInputRef.current?.showPicker?.();
+                        timeInputRef.current?.focus();
+                      }}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                      aria-label="Open time picker"
+                    >
+                      <Clock className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Interview Mode
+                  </label>
+                  <select
+                    value={form.interviewMode || ""}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        interviewMode: e.target.value as "In Person" | "Online" | "",
+                      })
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"
+                  >
+                    <option value="">Select mode</option>
+                    <option value="In Person">In Person</option>
+                    <option value="Online">Online</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Interviewer
+                  </label>
                   <input
                     type="text"
-                    placeholder="e.g. 10:30 AM"
-                    value={form.interviewTime || ""}
+                    placeholder="Interviewer name"
+                    value={form.interviewer || ""}
                     onChange={(e) =>
-                      setForm({ ...form, interviewTime: e.target.value })
+                      setForm({ ...form, interviewer: e.target.value })
                     }
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
                   />
                 </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Interviewer
-                </label>
-                <input
-                  type="text"
-                  value={form.interviewer || ""}
-                  onChange={(e) =>
-                    setForm({ ...form, interviewer: e.target.value })
-                  }
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
-                />
               </div>
 
               <div>

@@ -43,3 +43,12 @@ main .hover\:bg-blue-700:hover {
 main .text-\[\#2563EB\] {
   color: #13807F !important;
 }
+
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="time"]::-webkit-calendar-picker-indicator {
+  display: none;
+  -webkit-appearance: none;
+  appearance: none;
+  opacity: 0;
+  pointer-events: none;
+}

@@ -943,6 +943,7 @@ export default function DocumentBuilderPage() {
         generating={generating}
         pdfError={pdfError}
         hasPendingChanges={hasPendingChanges}
+        onDownloadPdf={handleDownload}
         onUpdatePreview={() => generatePreview(fields)}
       />
     </div>

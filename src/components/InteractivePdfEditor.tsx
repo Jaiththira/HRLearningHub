@@ -5,6 +5,7 @@ import {
   AlignCenter,
   AlignLeft,
   AlignRight,
+  Download,
   Expand,
   Eye,
   FileText,
@@ -28,23 +29,7 @@ import {
 import { SignatureExtractorModal } from "@/components/SignatureExtractorModal";
 import { TemplateGalleryModal } from "@/components/TemplateGalleryModal";
 
-type HeaderElementKey = "companyName" | "companyWebsite" | "companyPhone" | "companyEmail" | "companyAddress";
-
-interface HeaderElementStyle {
-  align: PdfAlignment;
-  size: number;
-  line: number;
-  x: number;
-  y: number;
-}
-
-const DEFAULT_HEADER_ELEMENT_STYLES: Record<HeaderElementKey, HeaderElementStyle> = {
-  companyName: { align: "left", size: 14, line: 16, x: 0, y: 0 },
-  companyWebsite: { align: "left", size: 10, line: 14, x: 0, y: 0 },
-  companyPhone: { align: "right", size: 9, line: 12, x: 0, y: 0 },
-  companyEmail: { align: "right", size: 9, line: 12, x: 0, y: 0 },
-  companyAddress: { align: "right", size: 9, line: 12, x: 0, y: 0 },
-};
+import { DEFAULT_HEADER_ELEMENT_STYLES, type HeaderElementKey, type HeaderElementStyle } from "@/types/hr";
 
 const HEADER_ELEMENT_LABELS: { key: HeaderElementKey; label: string }[] = [
   { key: "companyName", label: "Name" },
@@ -94,7 +79,8 @@ interface InteractivePdfEditorProps {
   generating: boolean;
   pdfError: string | null;
   hasPendingChanges: boolean;
-  onUpdatePreview: () => void;
+  onUpdatePreview: () => void | Promise<void>;
+  onDownloadPdf?: () => void;
 }
 
 export function InteractivePdfEditor({
@@ -109,19 +95,27 @@ export function InteractivePdfEditor({
   pdfError,
   hasPendingChanges,
   onUpdatePreview,
+  onDownloadPdf,
 }: InteractivePdfEditorProps) {
   const [mode, setMode] = useState<"interactive" | "pdf">("interactive");
   const [selected, setSelected] = useState<SelectableSection>(null);
   const [sigModalOpen, setSigModalOpen] = useState(false);
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
   const [activeHeaderEl, setActiveHeaderEl] = useState<HeaderElementKey>("companyName");
-  const [headerElStyles, setHeaderElStyles] = useState<Record<HeaderElementKey, HeaderElementStyle>>(
-    DEFAULT_HEADER_ELEMENT_STYLES
-  );
+  const headerElStyles = layout.headerElementStyles || DEFAULT_HEADER_ELEMENT_STYLES;
   const [fitToPage, setFitToPage] = useState(true);
   const [fitScale, setFitScale] = useState(1);
   const [isExpanded, setIsExpanded] = useState(false);
+  const [changesApplied, setChangesApplied] = useState(false);
   const previewContainerRef = useRef<HTMLDivElement>(null);
+  const addressRef = useRef<HTMLTextAreaElement>(null);
+
+  React.useLayoutEffect(() => {
+    const address = addressRef.current;
+    if (!address) return;
+    address.style.height = "auto";
+    address.style.height = `${address.scrollHeight + 1}px`;
+  }, [fields.companyAddress, headerElStyles.companyAddress.size, headerElStyles.companyAddress.line]);
 
   React.useEffect(() => {
     if (!fitToPage || !previewContainerRef.current) {
@@ -146,15 +140,15 @@ export function InteractivePdfEditor({
     key: K,
     value: HeaderElementStyle[K]
   ) => {
-    setHeaderElStyles((prev) => ({
-      ...prev,
-      [activeHeaderEl]: { ...prev[activeHeaderEl], [key]: value },
-    }));
+    updateLayout("headerElementStyles", {
+      ...headerElStyles,
+      [activeHeaderEl]: { ...headerElStyles[activeHeaderEl], [key]: value },
+    });
   };
   const pageRef = useRef<HTMLDivElement>(null);
 
   const startDrag = (
-    e: React.MouseEvent,
+    e: React.MouseEvent | React.TouchEvent,
     type:
       | "move-logo"
       | "resize-logo"
@@ -170,9 +164,22 @@ export function InteractivePdfEditor({
       | "move-divider"
   ) => {
     e.stopPropagation();
-    e.preventDefault();
-    const startX = e.clientX;
-    const startY = e.clientY;
+    if ("cancelable" in e && e.cancelable) {
+      e.preventDefault();
+    }
+    const getPoint = (ev: MouseEvent | TouchEvent | React.MouseEvent | React.TouchEvent) => {
+      if ("touches" in ev && ev.touches.length > 0) {
+        return { x: ev.touches[0].clientX, y: ev.touches[0].clientY };
+      }
+      if ("changedTouches" in ev && ev.changedTouches.length > 0) {
+        return { x: ev.changedTouches[0].clientX, y: ev.changedTouches[0].clientY };
+      }
+      return { x: (ev as MouseEvent).clientX, y: (ev as MouseEvent).clientY };
+    };
+    const startPt = getPoint(e);
+    const startX = startPt.x;
+    const startY = startPt.y;
+    const activeScale = fitToPage ? fitScale : 1;
     const initLogoX = layout.logoOffsetX;
     const initLogoY = layout.logoOffsetY;
     const initLogoSize = layout.logoSize;
@@ -192,9 +199,13 @@ export function InteractivePdfEditor({
     const initTitleX = layout.titleOffsetX || 0;
     const initTitleY = layout.titleOffsetY || 0;
 
-    const onMouseMove = (ev: MouseEvent) => {
-      const dx = ev.clientX - startX;
-      const dy = ev.clientY - startY;
+    const onMove = (ev: MouseEvent | TouchEvent) => {
+      if ("touches" in ev && ev.cancelable) {
+        ev.preventDefault();
+      }
+      const pt = getPoint(ev);
+      const dx = (pt.x - startX) / activeScale;
+      const dy = (pt.y - startY) / activeScale;
       if (type === "move-divider") {
         updateLayout("dividerOffsetX", Math.max(-40, Math.min(200, initDivX + dx)));
         updateLayout("dividerOffsetY", Math.max(-40, Math.min(40, initDivY - dy)));
@@ -216,11 +227,10 @@ export function InteractivePdfEditor({
         updateLayout("dividerWidth", nextW);
       } else if (type === "resize-header") {
         const nextSize = Math.max(8, Math.min(26, Math.round(initHeaderSize + dx * 0.15)));
-        setHeaderElStyles((prev) => ({
-          ...prev,
-          companyName: { ...prev.companyName, size: nextSize },
-        }));
-        updateLayout("headerFontSize", nextSize);
+        updateLayout("headerElementStyles", {
+          ...headerElStyles,
+          companyName: { ...headerElStyles.companyName, size: nextSize },
+        });
       } else if (type === "move-header") {
         updateLayout("headerOffsetX", Math.max(-80, Math.min(120, initHeaderX + dx)));
         updateLayout("headerOffsetY", Math.max(-40, Math.min(60, initHeaderY - dy)));
@@ -241,13 +251,17 @@ export function InteractivePdfEditor({
       }
     };
 
-    const onMouseUp = () => {
-      window.removeEventListener("mousemove", onMouseMove);
-      window.removeEventListener("mouseup", onMouseUp);
+    const onUp = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      window.removeEventListener("touchmove", onMove);
+      window.removeEventListener("touchend", onUp);
     };
 
-    window.addEventListener("mousemove", onMouseMove);
-    window.addEventListener("mouseup", onMouseUp);
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+    window.addEventListener("touchmove", onMove, { passive: false });
+    window.addEventListener("touchend", onUp);
   };
 
   const renderAlignButtons = (
@@ -297,7 +311,7 @@ export function InteractivePdfEditor({
       className={
         isExpanded
           ? "fixed inset-0 z-50 bg-white p-5 flex flex-col overflow-hidden"
-          : "bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex flex-col min-h-[720px] xl:min-h-0 xl:h-full xl:overflow-hidden"
+          : "bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-xs flex flex-col min-h-[520px] sm:min-h-[640px] xl:min-h-0 xl:h-full xl:overflow-hidden"
       }
     >
       {/* Top Bar */}
@@ -364,7 +378,12 @@ export function InteractivePdfEditor({
           </button>
           <button
             type="button"
-            onClick={() => setIsExpanded((v) => !v)}
+            onClick={() => {
+              setIsExpanded((v) => {
+                if (v) setFitToPage(true);
+                return !v;
+              });
+            }}
             className={`inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
               isExpanded
                 ? "bg-[#189A99] text-white"
@@ -748,22 +767,70 @@ export function InteractivePdfEditor({
             {pdfError}
           </div>
         ) : pdfUrl ? (
-          <iframe
-            src={pdfUrl}
-            title="HR Document PDF Preview"
-            className="w-full flex-1 min-h-[500px] xl:min-h-0 rounded-xl border border-slate-200 bg-slate-50"
-          />
+          <div className="flex-1 min-h-[520px] sm:min-h-[640px] xl:min-h-0 w-full rounded-xl bg-[#323639] flex flex-col overflow-hidden">
+            <div className="w-full flex items-center justify-between gap-2 px-3 py-2 bg-white border-b border-slate-200 text-xs shrink-0">
+              <span className="text-slate-600 font-medium hidden sm:inline">
+                PDF Preview Ready
+              </span>
+              <span className="text-slate-600 font-medium sm:hidden">
+                PDF Ready
+              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                <a
+                  href={pdfUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 hover:bg-slate-200 font-semibold transition-colors"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  Open PDF
+                </a>
+                {onDownloadPdf && (
+                  <button
+                    type="button"
+                    onClick={onDownloadPdf}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#189A99] text-white hover:bg-[#13807F] font-semibold transition-colors cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Download
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className="relative flex-1 w-full min-h-[500px] bg-[#323639] overflow-hidden">
+              <iframe
+                src={`${pdfUrl}#toolbar=0&navpanes=0&scrollbar=0&view=FitH`}
+                title="HR Document PDF Preview"
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  width: "100%",
+                  height: "100%",
+                  border: "none",
+                  display: "block",
+                }}
+                loading="eager"
+              />
+            </div>
+          </div>
         ) : (
           <div className="flex-1 flex items-center justify-center text-sm text-slate-400">
             Generating PDF preview...
           </div>
         )
-      ) : (
-        <div
-          ref={previewContainerRef}
-          className="flex-1 min-h-0 overflow-auto bg-slate-100 rounded-xl p-4 flex justify-center items-start"
-          onClick={() => setSelected(null)}
-        >
+      ) : null}
+      <div
+        ref={previewContainerRef}
+        style={mode === "pdf" ? {
+          position: "fixed", left: "-10000px", top: 0, width: "627px", height: "874px",
+          pointerEvents: "none",
+        } : undefined}
+        aria-hidden={mode === "pdf" ? true : undefined}
+        className={`flex-1 min-h-0 bg-slate-100 rounded-xl p-3 sm:p-4 flex justify-center items-start ${
+          fitToPage ? "overflow-hidden" : "overflow-auto"
+        }`}
+        onClick={() => setSelected(null)}
+      >
           {/* Scaled wrapper matching exact A4 proportions */}
           <div
             style={{
@@ -775,6 +842,7 @@ export function InteractivePdfEditor({
             {/* Interactive A4 Page (595x842pt) */}
             <div
               ref={pageRef}
+              data-document-preview="true"
               onClick={(e) => e.stopPropagation()}
               className="relative w-[595px] h-[842px] bg-white shadow-md rounded-sm overflow-hidden select-none text-[#1C2438] origin-top-left transition-transform duration-200"
               style={{
@@ -790,6 +858,12 @@ export function InteractivePdfEditor({
               <img
                 src={layout.customTemplateDataUrl}
                 alt="Custom Letterhead Background"
+                className="absolute inset-0 z-0 w-full h-full object-fill pointer-events-none"
+              />
+            ) : layout.templateId === "navy-gold" ? (
+              <img
+                src="/templates/navy-gold-letterhead.png"
+                alt="Navy & Gold Letterhead Background"
                 className="absolute inset-0 z-0 w-full h-full object-fill pointer-events-none"
               />
             ) : (
@@ -824,6 +898,7 @@ export function InteractivePdfEditor({
                   <div
                     onClick={() => setSelected("logo")}
                     onMouseDown={(e) => startDrag(e, "move-logo")}
+                    onTouchStart={(e) => startDrag(e, "move-logo")}
                     style={{
                       width: `${layout.logoSize * 0.85}px`,
                       transform: `translate(${layout.logoOffsetX * 0.75}px, ${-layout.logoOffsetY * 0.75}px)`,
@@ -842,6 +917,7 @@ export function InteractivePdfEditor({
                     {selected === "logo" && (
                       <div
                         onMouseDown={(e) => startDrag(e, "resize-logo")}
+                      onTouchStart={(e) => startDrag(e, "resize-logo")}
                         title="Drag to resize"
                         className="absolute -bottom-1 -right-1 w-3 h-3 bg-[#2563EB] border border-white rounded-xs cursor-nwse-resize"
                       />
@@ -949,8 +1025,10 @@ export function InteractivePdfEditor({
                   }}
                   className="w-full bg-transparent border-b border-transparent focus:border-blue-400 focus:outline-none"
                 />
-                <input
-                  type="text"
+                <textarea
+                  ref={addressRef}
+                  aria-label="Company address"
+                  rows={1}
                   value={fields.companyAddress}
                   onChange={(e) => updateField("companyAddress", e.target.value)}
                   onClick={(e) => {
@@ -964,7 +1042,7 @@ export function InteractivePdfEditor({
                     textAlign: headerElStyles.companyAddress.align,
                     transform: `translate(${headerElStyles.companyAddress.x * 0.75}px, ${-headerElStyles.companyAddress.y * 0.75}px)`,
                   }}
-                  className="w-full bg-transparent border-b border-transparent focus:border-blue-400 focus:outline-none"
+                  className="block w-full resize-none overflow-hidden bg-transparent border-b border-transparent focus:border-blue-400 focus:outline-none"
                 />
               </div>
             </div>
@@ -1208,6 +1286,7 @@ export function InteractivePdfEditor({
             <div
               onClick={() => setSelected("signature")}
               onMouseDown={(e) => startDrag(e, "move-sig")}
+              onTouchStart={(e) => startDrag(e, "move-sig")}
               style={{
                 transform: `translate(${layout.signatureOffsetX * 0.75}px, ${-layout.signatureOffsetY * 0.75}px)`,
               }}
@@ -1260,15 +1339,70 @@ export function InteractivePdfEditor({
               {selected === "signature" && (
                 <div
                   onMouseDown={(e) => startDrag(e, "resize-sig")}
+                  onTouchStart={(e) => startDrag(e, "resize-sig")}
                   title="Drag to resize signature"
                   className="absolute -bottom-1 -right-1 w-3 h-3 bg-[#2563EB] border border-white rounded-xs cursor-nwse-resize"
                 />
               )}
             </div>
           </div>
-          </div>
+      </div>
+
+      </div>
+
+      {/* Fixed Bottom Action Bar */}
+      <div className="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 shrink-0 bg-white">
+        <span className="text-xs text-slate-500">
+          {changesApplied
+            ? "Changes applied. Review the document or send to PDF."
+            : "Edit and align sections above, then apply changes to review."}
+        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={async () => {
+              setSelected(null);
+              await onUpdatePreview();
+              setChangesApplied(true);
+              setTimeout(() => setChangesApplied(false), 3000);
+            }}
+            disabled={generating}
+            className="inline-flex items-center justify-center gap-1.5 h-9 px-4 rounded-lg text-xs font-semibold whitespace-nowrap bg-slate-100 text-slate-800 hover:bg-slate-200 disabled:opacity-50 transition-colors cursor-pointer"
+          >
+            {changesApplied ? "Changes Applied ✓" : "Apply Changes"}
+          </button>
+          <button
+            type="button"
+            onClick={async () => {
+              setSelected(null);
+              await onUpdatePreview();
+              setMode("pdf");
+              setIsExpanded(true);
+            }}
+            disabled={generating}
+            className="inline-flex items-center justify-center gap-1.5 h-9 px-4 rounded-lg text-xs font-semibold whitespace-nowrap bg-[#189A99] text-white hover:bg-[#13807F] disabled:opacity-50 transition-colors cursor-pointer"
+          >
+            <Eye className="w-3.5 h-3.5 shrink-0" />
+            Send to PDF
+          </button>
+          {onDownloadPdf && (
+            <button
+              type="button"
+              onClick={async () => {
+                setSelected(null);
+                await onUpdatePreview();
+                onDownloadPdf();
+              }}
+              disabled={generating}
+              className="inline-flex items-center justify-center gap-1.5 h-9 px-4 rounded-lg text-xs font-semibold whitespace-nowrap bg-[#2563EB] text-white hover:bg-blue-700 disabled:opacity-50 transition-colors cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5 shrink-0" />
+              Download PDF
+            </button>
+          )}
         </div>
-      )}
+      </div>
+
       <SignatureExtractorModal
         open={sigModalOpen}
         onClose={() => setSigModalOpen(false)}

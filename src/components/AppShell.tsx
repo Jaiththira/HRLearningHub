@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -33,7 +33,11 @@ const NAV_ITEMS = [
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
+  const mainRef = useRef<HTMLElement>(null);
   const pathname = usePathname();
+  useEffect(() => {
+    mainRef.current?.scrollTo({ top: 0, left: 0 });
+  }, [pathname]);
   const { state } = useHR();
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -58,7 +62,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       : "bg-[#E2F4F8]";
 
   return (
-    <div className={`min-h-screen flex ${bgClass} text-[#1E293B]`}>
+    <div className={`h-screen h-dvh overflow-hidden flex ${bgClass} text-[#1E293B]`}>
       {/* Mobile overlay */}
       {mobileOpen && (
         <div
@@ -69,7 +73,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Fixed Left Teal Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 bg-[#189A99] text-white flex flex-col transition-transform duration-200 ease-in-out lg:translate-x-0 lg:sticky lg:top-0 lg:h-screen lg:shrink-0 ${
+        className={`fixed inset-y-0 left-0 z-50 w-64 bg-[#189A99] text-white flex flex-col transition-transform duration-200 ease-in-out lg:translate-x-0 lg:relative lg:h-full lg:shrink-0 ${
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -149,9 +153,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* Main Content Panel */}
-      <div className="flex-1 flex flex-col min-w-0 lg:p-3">
-        <div className="flex-1 flex flex-col bg-[#F2FBF9] lg:rounded-3xl shadow-sm border border-teal-100/80 overflow-hidden">
-          <header className="h-16 bg-white border-b border-slate-100 px-4 sm:px-7 flex items-center justify-between sticky top-0 z-30">
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 lg:p-3">
+        <div className="flex-1 min-h-0 flex flex-col bg-[#F2FBF9] lg:rounded-3xl shadow-sm border border-teal-100/80 overflow-hidden">
+          <header className="h-16 shrink-0 bg-white border-b border-slate-100 px-4 sm:px-7 flex items-center justify-between z-30">
             <div className="flex items-center gap-3">
               <button
                 type="button"
@@ -184,8 +188,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </header>
 
-          <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+        <main ref={mainRef} className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain">
+          <div className="p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto min-w-0">
             {children}
+          </div>
           </main>
         </div>
       </div>

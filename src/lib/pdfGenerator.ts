@@ -1,7 +1,10 @@
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import { exportEditorPreview } from "@/lib/previewPdf";
 import {
   CertificateTemplate,
   DEFAULT_PDF_LAYOUT,
+  DEFAULT_HEADER_ELEMENT_STYLES,
+  type HeaderElementKey,
   DocumentFields,
   DocumentType,
   PdfAlignment,
@@ -108,6 +111,8 @@ function formatDisplayDate(dateStr: string): string {
 export async function generateHRDocumentPdf(
   fields: DocumentFields
 ): Promise<Uint8Array> {
+  const previewPdf = await exportEditorPreview(JSON.stringify(fields));
+  if (previewPdf) return previewPdf;
   const pdfDoc = await PDFDocument.create();
   const page = pdfDoc.addPage([595.28, 841.89]); // A4 Portrait
   const { width, height } = page.getSize();
@@ -130,7 +135,18 @@ export async function generateHRDocumentPdf(
   const charcoal = rgb(0.16, 0.18, 0.22);
 
   // --- Template-specific Header & Footer Graphics ---
-  if (templateId === "custom" && layout.customTemplateDataUrl) {
+  if (templateId === "navy-gold") {
+    try {
+      const res = await fetch("/templates/navy-gold-letterhead.png");
+      if (res.ok) {
+        const bytes = await res.arrayBuffer();
+        const bgImage = await pdfDoc.embedPng(bytes);
+        page.drawImage(bgImage, { x: 0, y: 0, width, height });
+      }
+    } catch {
+      // fall through to default if fetch fails
+    }
+  } else if (templateId === "custom" && layout.customTemplateDataUrl) {
     const bgImage = await embedDataUrlImage(
       pdfDoc,
       layout.customTemplateDataUrl
@@ -307,7 +323,7 @@ export async function generateHRDocumentPdf(
     const logoX =
       getAlignedX(layout.logoAlign, logoWidth, width, mLeft, mRight) +
       layout.logoOffsetX;
-    const logoY = height - mTop - logoHeight + layout.logoOffsetY;
+    const logoY = height - mTop - logoHeight + 6 + layout.logoOffsetY;
     page.drawImage(logoImage, {
       x: logoX,
       y: logoY,
@@ -321,36 +337,26 @@ export async function generateHRDocumentPdf(
     fields.companyName || "HORIZON TECH SOLUTIONS"
   ).toUpperCase();
   const compWebText = fields.companyWebsite || "www.horizontech.io";
-  const headerAlign = layout.headerAlign || "left";
-  const headerLineGap = layout.headerLineSpacing || 12;
-  const headerFontSize = layout.headerFontSize || 16;
-  const compNameW = fontBold.widthOfTextAtSize(compNameText, headerFontSize);
-  const compWebW = fontRegular.widthOfTextAtSize(compWebText, 9.5);
-  const compNameX =
-    headerAlign === "left"
-      ? layout.logoAlign === "left" && logoImage
-        ? mLeft + logoWidth + 10
-        : mLeft
-      : getAlignedX(headerAlign, compNameW, width, mLeft, mRight);
-  const compWebX =
-    headerAlign === "left"
-      ? compNameX
-      : getAlignedX(headerAlign, compWebW, width, mLeft, mRight);
-
-  page.drawText(compNameText, {
-    x: compNameX + headerOffsetX,
-    y: height - mTop - 16 + headerOffsetY,
-    size: headerFontSize,
-    font: fontBold,
-    color: navy,
-  });
-  page.drawText(compWebText, {
-    x: compWebX + headerOffsetX,
-    y: height - mTop - 16 - headerLineGap - 4 + headerOffsetY,
-    size: 9.5,
-    font: fontRegular,
-    color: mutedText,
-  });
+  const headerStyles = layout.headerElementStyles || DEFAULT_HEADER_ELEMENT_STYLES;
+  const compNameW = fontBold.widthOfTextAtSize(compNameText, headerStyles.companyName.size);
+  const compWebW = fontRegular.widthOfTextAtSize(compWebText, headerStyles.companyWebsite.size);
+  const headerText = (key: HeaderElementKey, text: string, left: number, right: number, baseline: number, bold = false, color = darkText) => {
+    const style = headerStyles[key];
+    const font = bold ? fontBold : fontRegular;
+    const textWidth = font.widthOfTextAtSize(text, style.size);
+    const x = style.align === "right" ? right - textWidth : style.align === "center" ? (left + right - textWidth) / 2 : left;
+    page.drawText(text, {
+      x: x + headerOffsetX + style.x * 0.75,
+      y: baseline + headerOffsetY + style.y * 0.75,
+      size: style.size,
+      font,
+      color,
+    });
+  };
+  const headerLeft = logoImage && layout.logoAlign === "left" ? mLeft + logoWidth + 10 : mLeft;
+  const headerRight = width - mRight - 173;
+  headerText("companyName", compNameText, headerLeft, Math.max(headerLeft + compNameW, headerRight), height - mTop - headerStyles.companyName.size, true, navy);
+  headerText("companyWebsite", compWebText, headerLeft, Math.max(headerLeft + compWebW, headerRight), height - mTop - headerStyles.companyName.line - headerStyles.companyWebsite.size, false, mutedText);
 
   // --- Company Contact Details (top-right, right-aligned, clear of waves) ---
   const contactLines = [
@@ -359,16 +365,10 @@ export async function generateHRDocumentPdf(
     fields.companyAddress || "100 Innovation Drive, San Francisco, CA",
   ];
   let contactY = height - Math.max(mTop + 50, 106);
-  for (const line of contactLines) {
-    const w = fontRegular.widthOfTextAtSize(line, 9);
-    page.drawText(line, {
-      x: width - mRight - w,
-      y: contactY,
-      size: 9,
-      font: fontRegular,
-      color: darkText,
-    });
-    contactY -= headerLineGap;
+  for (const [index, line] of contactLines.entries()) {
+    const key = (["companyPhone", "companyEmail", "companyAddress"] as const)[index];
+    headerText(key, line, width - mRight - 165, width - mRight, contactY);
+    contactY -= headerStyles[key].line;
   }
 
   // --- Double horizontal divider ---
@@ -568,50 +568,42 @@ export async function generateHRDocumentPdf(
 
   const minBodyY = 205; // Reserve space for signature & bottom wave
 
+  const drawBodyLine = (
+    text: string,
+    yPos: number,
+    size: number,
+    font: typeof fontRegular,
+    color = darkText,
+    extraIndent = 0
+  ) => {
+    const w = font.widthOfTextAtSize(text, size);
+    const baseX =
+      getAlignedX(layout.bodyAlign, w, width, mLeft, mRight) +
+      (layout.bodyOffsetX || 0);
+    const x = layout.bodyAlign === "left" ? baseX + extraIndent : baseX;
+    page.drawText(text, { x, y: yPos, size, font, color });
+  };
+
   // Salutation
-  page.drawText(salutation, {
-    x: 50,
-    y,
-    size: 10.5,
-    font: fontBold,
-    color: darkText,
-  });
+  drawBodyLine(salutation, y, 10.5, fontBold, darkText);
   y -= 20;
 
   // Intro paragraph (use editable openingParagraph if provided)
   const finalIntro = fields.openingParagraph?.trim() || intro;
   for (const line of wrapText(finalIntro, 84)) {
     if (y < minBodyY) break;
-    page.drawText(line, {
-      x: 50,
-      y,
-      size: 10,
-      font: fontRegular,
-      color: darkText,
-    });
+    drawBodyLine(line, y, 10, fontRegular, darkText);
     y -= 15;
   }
   y -= 10;
 
   // Bulleted Details
   if (y >= minBodyY) {
-    page.drawText(bulletHeading, {
-      x: 50,
-      y,
-      size: 10,
-      font: fontBold,
-      color: darkText,
-    });
+    drawBodyLine(bulletHeading, y, 10, fontBold, darkText);
     y -= 16;
     for (const b of bullets) {
       if (y < minBodyY) break;
-      page.drawText(`•  ${b}`, {
-        x: 62,
-        y,
-        size: 10,
-        font: fontRegular,
-        color: darkText,
-      });
+      drawBodyLine(`•  ${b}`, y, 10, fontRegular, darkText, 12);
       y -= 15;
     }
     y -= 10;
@@ -621,13 +613,7 @@ export async function generateHRDocumentPdf(
   const finalClosing = fields.detailsSummary?.trim() || closing;
   for (const line of wrapText(finalClosing, 84)) {
     if (y < minBodyY) break;
-    page.drawText(line, {
-      x: 50,
-      y,
-      size: 10,
-      font: fontRegular,
-      color: darkText,
-    });
+    drawBodyLine(line, y, 10, fontRegular, darkText);
     y -= 15;
   }
 
@@ -636,13 +622,7 @@ export async function generateHRDocumentPdf(
     y -= 6;
     for (const line of wrapText(fields.customNotes.trim(), 84)) {
       if (y < minBodyY) break;
-      page.drawText(line, {
-        x: 50,
-        y,
-        size: 9.5,
-        font: fontRegular,
-        color: mutedText,
-      });
+      drawBodyLine(line, y, 9.5, fontRegular, mutedText);
       y -= 14;
     }
   }

@@ -53,6 +53,7 @@ export interface Candidate {
   appliedDate: string;
   interviewDate?: string;
   interviewTime?: string;
+  interviewMode?: "In Person" | "Online" | "";
   interviewer?: string;
   rating: number;
   notes: string;
@@ -70,13 +71,33 @@ export type PdfAlignment = "left" | "center" | "right";
 
 export type PdfTemplateId =
   | "blue-wave"
+  | "navy-gold"
   | "corporate-angular"
   | "executive-gold"
   | "modern-blue-corner"
   | "classic-professional"
   | "custom";
 
+export type HeaderElementKey = "companyName" | "companyWebsite" | "companyPhone" | "companyEmail" | "companyAddress";
+
+export interface HeaderElementStyle {
+  align: PdfAlignment;
+  size: number;
+  line: number;
+  x: number;
+  y: number;
+}
+
+export const DEFAULT_HEADER_ELEMENT_STYLES: Record<HeaderElementKey, HeaderElementStyle> = {
+  companyName: { align: "left", size: 14, line: 16, x: 0, y: 0 },
+  companyWebsite: { align: "left", size: 10, line: 14, x: 0, y: 0 },
+  companyPhone: { align: "right", size: 9, line: 12, x: 0, y: 0 },
+  companyEmail: { align: "right", size: 9, line: 12, x: 0, y: 0 },
+  companyAddress: { align: "right", size: 9, line: 12, x: 0, y: 0 },
+};
+
 export interface PdfLayoutSettings {
+  headerElementStyles?: Record<HeaderElementKey, HeaderElementStyle>;
   marginTop: number;
   marginBottom: number;
   marginLeft: number;
