@@ -76,6 +76,7 @@ interface InteractivePdfEditorProps {
     target: "customLogoDataUrl" | "customSignatureDataUrl"
   ) => void;
   pdfUrl: string | null;
+  pdfPreviewImage: string | null;
   generating: boolean;
   pdfError: string | null;
   hasPendingChanges: boolean;
@@ -91,6 +92,7 @@ export function InteractivePdfEditor({
   resetLayout,
   handleImageUpload,
   pdfUrl,
+  pdfPreviewImage,
   generating,
   pdfError,
   hasPendingChanges,
@@ -767,7 +769,7 @@ export function InteractivePdfEditor({
             {pdfError}
           </div>
         ) : pdfUrl ? (
-          <div className="flex-1 min-h-[520px] sm:min-h-[640px] xl:min-h-0 w-full rounded-xl bg-[#323639] flex flex-col overflow-hidden">
+          <div className="flex-1 min-w-0 min-h-0 w-full rounded-xl bg-slate-100 flex flex-col overflow-hidden">
             <div className="w-full flex items-center justify-between gap-2 px-3 py-2 bg-white border-b border-slate-200 text-xs shrink-0">
               <span className="text-slate-600 font-medium hidden sm:inline">
                 PDF Preview Ready
@@ -797,20 +799,16 @@ export function InteractivePdfEditor({
                 )}
               </div>
             </div>
-            <div className="relative flex-1 w-full min-h-[500px] bg-[#323639] overflow-hidden">
-              <iframe
-                src={`${pdfUrl}#toolbar=0&navpanes=0&scrollbar=0&view=FitH`}
-                title="HR Document PDF Preview"
-                style={{
-                  position: "absolute",
-                  inset: 0,
-                  width: "100%",
-                  height: "100%",
-                  border: "none",
-                  display: "block",
-                }}
-                loading="eager"
-              />
+            <div className="flex-1 min-h-0 w-full overflow-auto p-2 sm:p-4 flex justify-center items-start">
+              {pdfPreviewImage ? (
+                <img
+                  src={pdfPreviewImage}
+                  alt="Complete PDF document preview"
+                  className="block w-full max-w-[595px] h-auto shrink-0 shadow-sm xl:w-auto xl:max-w-full xl:max-h-[70vh]"
+                />
+              ) : (
+                <p className="p-4 text-sm text-slate-600">Preview unavailable. Use Open PDF or Download.</p>
+              )}
             </div>
           </div>
         ) : (

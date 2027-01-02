@@ -11,6 +11,7 @@ import {
   PdfLayoutSettings,
 } from "@/types/hr";
 import { generateHRDocumentPdf } from "@/lib/pdfGenerator";
+import { getEditorPreviewImage } from "@/lib/previewPdf";
 
 const DOC_TYPES: { value: DocumentType; label: string }[] = [
   { value: "offer", label: "Offer Letter" },
@@ -214,6 +215,7 @@ export default function DocumentBuilderPage() {
   };
 
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
+  const [pdfPreviewImage, setPdfPreviewImage] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [lastRenderedSnapshot, setLastRenderedSnapshot] = useState<
@@ -242,6 +244,7 @@ export default function DocumentBuilderPage() {
       }
       pdfUrlRef.current = nextUrl;
       setPdfUrl(nextUrl);
+      setPdfPreviewImage(getEditorPreviewImage(JSON.stringify(targetFields)));
       setLastRenderedSnapshot(JSON.stringify(targetFields));
     } catch (err) {
       if (seq !== renderSeqRef.current) return;
@@ -940,6 +943,7 @@ export default function DocumentBuilderPage() {
         resetLayout={resetLayout}
         handleImageUpload={handleImageUpload}
         pdfUrl={pdfUrl}
+        pdfPreviewImage={pdfPreviewImage}
         generating={generating}
         pdfError={pdfError}
         hasPendingChanges={hasPendingChanges}

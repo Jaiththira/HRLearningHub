@@ -2,7 +2,11 @@ import { PDFDocument } from "pdf-lib";
 
 // The editor uses a fixed A4 canvas. Export that same canvas at print resolution
 // so browser scaling and PDF coordinate calculations cannot move its contents.
-let lastPreview: { snapshot: string; bytes: Uint8Array } | null = null;
+let lastPreview: { snapshot: string; bytes: Uint8Array; imageUrl: string } | null = null;
+
+export function getEditorPreviewImage(snapshot: string): string | null {
+  return lastPreview?.snapshot === snapshot ? lastPreview.imageUrl : null;
+}
 
 async function imageDataUrl(src: string): Promise<string> {
   if (src.startsWith("data:")) return src;
@@ -90,10 +94,11 @@ export async function exportEditorPreview(snapshot: string): Promise<Uint8Array 
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.drawImage(image, 0, 0, canvas.width, canvas.height);
   const pdf = await PDFDocument.create();
-  const png = await pdf.embedPng(canvas.toDataURL("image/png"));
+  const imageUrl = canvas.toDataURL("image/png");
+  const png = await pdf.embedPng(imageUrl);
   const pdfPage = pdf.addPage([595.28, 841.89]);
   pdfPage.drawImage(png, { x: 0, y: 0, width: 595.28, height: 841.89 });
   const bytes = await pdf.save();
-  lastPreview = { snapshot, bytes };
+  lastPreview = { snapshot, bytes, imageUrl };
   return bytes;
 }
