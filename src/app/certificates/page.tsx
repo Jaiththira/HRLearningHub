@@ -23,6 +23,8 @@ export default function CertificateCenterPage() {
   const [previewSvg, setPreviewSvg] = useState<string | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [pdfBytes, setPdfBytes] = useState<Uint8Array | null>(null);
+  const [renderedKey, setRenderedKey] = useState("");
+  const certificateKey = JSON.stringify([template, learnerName, courseName, completionDate, state.profile.companyName]);
 
   useEffect(() => {
     let cancelled = false;
@@ -38,6 +40,7 @@ export default function CertificateCenterPage() {
         }, (value) => { svg = value; });
         if (cancelled) return;
         setPdfBytes(bytes);
+        setRenderedKey(JSON.stringify([template, learnerName, courseName, completionDate, state.profile.companyName]));
         setPreviewSvg(svg);
         setPreviewError(null);
       } catch {
@@ -62,7 +65,7 @@ export default function CertificateCenterPage() {
   ]);
 
   const handleGenerateAndDownload = () => {
-    if (!pdfBytes) return;
+    if (!pdfBytes || renderedKey !== certificateKey) return;
     issueCertificate({
       template,
       learnerName,
@@ -160,7 +163,7 @@ export default function CertificateCenterPage() {
           <button
             type="button"
             onClick={handleGenerateAndDownload}
-            disabled={!pdfBytes}
+            disabled={!pdfBytes || renderedKey !== certificateKey}
             className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-xl bg-[#2563EB] text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-50"
           >
             <Download className="w-4 h-4" />

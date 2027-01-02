@@ -714,9 +714,9 @@ export async function generateCertificatePdf(params: {
     StandardFonts.TimesRomanBoldItalic
   );
 
-  const navy = rgb(0.075, 0.145, 0.34); // #132557
-  const gold = rgb(0.84, 0.63, 0.18); // #D6A12E
-  const lightGold = rgb(0.93, 0.78, 0.36); // #EDC75C
+  const navy = params.template === "modern" ? rgb(0.12, 0.34, 0.82) : rgb(0.075, 0.145, 0.34);
+  const gold = params.template === "modern" ? rgb(0.22, 0.63, 0.92)
+    : params.template === "classic" ? rgb(0.075, 0.145, 0.34) : rgb(0.84, 0.63, 0.18);
   const darkText = rgb(0.11, 0.13, 0.18);
   const mutedText = rgb(0.36, 0.4, 0.47);
 
@@ -729,77 +729,45 @@ export async function generateCertificatePdf(params: {
     color: rgb(1, 1, 1),
   });
 
-  // Left curved navy & gold decorative shapes
-  page.drawSvgPath(
-    "M 0 0 L 210 0 C 95 140 85 430 190 595.28 L 0 595.28 Z",
-    { x: 0, y: height, color: gold }
-  );
-  page.drawSvgPath(
-    "M 0 0 L 192 0 C 78 140 68 430 174 595.28 L 0 595.28 Z",
-    { x: 0, y: height, color: navy }
-  );
-  page.drawSvgPath(
-    "M 96 290 C 86 410 105 510 142 595.28 L 128 595.28 C 92 508 75 410 86 290 Z",
-    { x: 0, y: height, color: gold, opacity: 0.9 }
-  );
+  // Open corner frame inspired by the reference certificate.
+  // Keep the center clear for the existing certificate content.
+  if (params.template === "classic") {
+    const teal = rgb(0, 0.68, 0.60);
+    const blue = rgb(0.04, 0.43, 0.82);
+    const violet = rgb(0.20, 0.08, 0.66);
+    page.drawSvgPath("M 20 14 L 175 14 L 160 33 L 39 33 L 39 140 L 20 159 Z", {
+      x: 0, y: height, color: teal,
+    });
+    page.drawSvgPath("M 115 14 L 175 14 L 160 33 L 100 33 Z", {
+      x: 0, y: height, color: blue,
+    });
+    page.drawLine({ start: { x: width - 185, y: height - 29 }, end: { x: width - 29, y: height - 29 }, thickness: 3, color: violet });
+    page.drawLine({ start: { x: width - 29, y: height - 29 }, end: { x: width - 29, y: height - 170 }, thickness: 3, color: violet });
+    page.drawLine({ start: { x: 35, y: 35 }, end: { x: 35, y: 175 }, thickness: 3, color: violet });
+    page.drawLine({ start: { x: 35, y: 35 }, end: { x: 190, y: 35 }, thickness: 3, color: violet });
+    page.drawSvgPath("M 0 578 L 163 578 L 163 436 L 144 455 L 144 559 L 18 559 Z", {
+      x: width - 183, y: height, color: blue,
+    });
+    page.drawSvgPath("M 0 578 L 79 578 L 95 559 L 18 559 Z", {
+      x: width - 183, y: height, color: teal,
+    });
+  } else {
+  const cornerAccent = params.template === "modern" ? rgb(0, 0.66, 0.62)
+    : params.template === "classic" ? rgb(0.08, 0.35, 0.70) : gold;
+  const cornerBlue = params.template === "executive" ? navy : rgb(0.20, 0.08, 0.65);
+  page.drawSvgPath("M 0 0 L 155 0 L 140 19 L 19 19 L 19 126 L 0 145 Z", {
+    x: 20, y: height - 14, color: cornerAccent,
+  });
+  page.drawLine({ start: { x: width - 185, y: height - 29 }, end: { x: width - 29, y: height - 29 }, thickness: 3, color: cornerBlue });
+  page.drawLine({ start: { x: width - 29, y: height - 29 }, end: { x: width - 29, y: height - 170 }, thickness: 3, color: cornerBlue });
+  page.drawLine({ start: { x: 35, y: 35 }, end: { x: 35, y: 175 }, thickness: 3, color: cornerBlue });
+  page.drawLine({ start: { x: 35, y: 35 }, end: { x: 190, y: 35 }, thickness: 3, color: cornerBlue });
+  page.drawSvgPath("M 0 0 L 145 0 L 145 -145 L 126 -126 L 126 -19 L 16 -19 Z", {
+    x: width - 165, y: 33, color: cornerAccent,
+  });
+  }
 
-  // Gold inner frame border
-  page.drawRectangle({
-    x: 22,
-    y: 22,
-    width: width - 44,
-    height: height - 44,
-    borderColor: gold,
-    borderWidth: 1.5,
-  });
-
-  // Prestigious Gold Award Seal on the left curve
-  const sealX = 112;
-  const sealY = height * 0.56;
-  page.drawCircle({
-    x: sealX,
-    y: sealY,
-    size: 56,
-    color: gold,
-    borderColor: lightGold,
-    borderWidth: 3,
-  });
-  page.drawCircle({
-    x: sealX,
-    y: sealY,
-    size: 46,
-    color: rgb(1, 0.98, 0.92),
-    borderColor: gold,
-    borderWidth: 1.2,
-  });
-  const bestW = fontSerifItalic.widthOfTextAtSize("Best", 18);
-  page.drawText("Best", {
-    x: sealX - bestW / 2,
-    y: sealY + 10,
-    size: 18,
-    font: fontSerifItalic,
-    color: navy,
-  });
-  const awardW = fontBold.widthOfTextAtSize("AWARD", 11);
-  page.drawText("AWARD", {
-    x: sealX - awardW / 2,
-    y: sealY - 6,
-    size: 11,
-    font: fontBold,
-    color: darkText,
-  });
-  const yearStr = new Date().getFullYear().toString();
-  const yearW = fontRegular.widthOfTextAtSize(yearStr, 10);
-  page.drawText(yearStr, {
-    x: sealX - yearW / 2,
-    y: sealY - 21,
-    size: 10,
-    font: fontRegular,
-    color: mutedText,
-  });
-
-  // Content area centered in the right-hand white space (x from 230 to width - 40)
-  const contentCenterX = 230 + (width - 270) / 2;
+  const contentCenterX = width / 2;
   const centerContent = (
     text: string,
     yPos: number,
@@ -845,23 +813,7 @@ export async function generateCertificatePdf(params: {
     centerContent(companyTitle, height - 56, 13, fontBold, navy);
   }
 
-  // Title: CERTIFICATE — OF ACHIEVEMENT —
-  centerContent("CERTIFICATE", height - 122, 34, fontBold, darkText);
-  const subTitle = "OF ACHIEVEMENT";
-  const subW = fontRegular.widthOfTextAtSize(subTitle, 12);
-  centerContent(subTitle, height - 148, 12, fontRegular, mutedText);
-  page.drawLine({
-    start: { x: contentCenterX - subW / 2 - 55, y: height - 144 },
-    end: { x: contentCenterX - subW / 2 - 12, y: height - 144 },
-    thickness: 0.9,
-    color: mutedText,
-  });
-  page.drawLine({
-    start: { x: contentCenterX + subW / 2 + 12, y: height - 144 },
-    end: { x: contentCenterX + subW / 2 + 55, y: height - 144 },
-    thickness: 0.9,
-    color: mutedText,
-  });
+  centerContent("CERTIFICATE OF ACHIEVEMENT", height - 132, 30, fontRegular, darkText);
 
   centerContent(
     "THIS CERTIFICATE IS PRESENTED TO",
@@ -876,7 +828,7 @@ export async function generateCertificatePdf(params: {
     params.learnerName || "Learner Name",
     height - 266,
     36,
-    fontSerifItalic,
+    params.template === "modern" ? fontBold : fontSerifItalic,
     navy
   );
 
