@@ -1,5 +1,6 @@
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { exportEditorPreview } from "@/lib/previewPdf";
+import { certificateDrawing } from "@/lib/certificateDrawing";
 import {
   CertificateTemplate,
   DEFAULT_PDF_LAYOUT,
@@ -701,9 +702,10 @@ export async function generateCertificatePdf(params: {
   courseName: string;
   completionDate: string;
   companyName: string;
-}): Promise<Uint8Array> {
+}, onPreview?: (svg: string) => void): Promise<Uint8Array> {
   const pdfDoc = await PDFDocument.create();
-  const page = pdfDoc.addPage([841.89, 595.28]); // A4 Landscape
+  const drawing = certificateDrawing(pdfDoc.addPage([841.89, 595.28]));
+  const page = drawing.page;
   const { width, height } = page.getSize();
 
   const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
@@ -946,5 +948,6 @@ export async function generateCertificatePdf(params: {
     color: mutedText,
   });
 
+  onPreview?.(drawing.svg());
   return pdfDoc.save();
 }

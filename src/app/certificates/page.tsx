@@ -20,35 +20,38 @@ export default function CertificateCenterPage() {
   const [courseName, setCourseName] = useState(COURSES[0].title);
   const [completionDate, setCompletionDate] = useState("2026-12-21");
 
-  const [pdfUrl, setPdfUrl] = useState<string | null>(null);
+  const [previewSvg, setPreviewSvg] = useState<string | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
   const [pdfBytes, setPdfBytes] = useState<Uint8Array | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    let objectUrl: string | null = null;
-
     const build = async () => {
-      const bytes = await generateCertificatePdf({
-        template,
-        learnerName,
-        courseName,
-        completionDate,
-        companyName: state.profile.companyName,
-      });
-      if (cancelled) return;
-      const blob = new Blob([new Uint8Array(bytes)], {
-        type: "application/pdf",
-      });
-      objectUrl = URL.createObjectURL(blob);
-      setPdfBytes(bytes);
-      setPdfUrl(objectUrl);
+      let svg = "";
+      try {
+        const bytes = await generateCertificatePdf({
+          template,
+          learnerName,
+          courseName,
+          completionDate,
+          companyName: state.profile.companyName,
+        }, (value) => { svg = value; });
+        if (cancelled) return;
+        setPdfBytes(bytes);
+        setPreviewSvg(svg);
+        setPreviewError(null);
+      } catch {
+        if (cancelled) return;
+        setPdfBytes(null);
+        setPreviewSvg(null);
+        setPreviewError("Could not render the certificate. Check the details and try again.");
+      }
     };
 
     const t = setTimeout(build, 200);
     return () => {
       cancelled = true;
       clearTimeout(t);
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [
     template,
@@ -166,20 +169,19 @@ export default function CertificateCenterPage() {
         </div>
 
         {/* Right: Live Preview */}
-        <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex flex-col min-h-[460px]">
+        <div className="min-w-0 bg-white rounded-2xl p-3 sm:p-5 border border-slate-200/80 shadow-xs flex flex-col">
           <div className="flex items-center gap-2 pb-3 mb-3 border-b border-slate-100 text-sm font-semibold text-[#172033]">
             <Award className="w-4 h-4 text-[#2563EB]" />
             Live Certificate Preview
           </div>
-          {pdfUrl ? (
-            <iframe
-              src={pdfUrl}
-              title="Certificate PDF Preview"
-              className="w-full flex-1 rounded-xl border border-slate-200 bg-slate-50 min-h-[400px]"
+          {previewSvg ? (
+            <div
+              className="w-full rounded-xl bg-slate-100 p-2 sm:p-4 [&>svg]:block [&>svg]:w-full [&>svg]:h-auto [&>svg]:bg-white [&>svg]:shadow-sm"
+              dangerouslySetInnerHTML={{ __html: previewSvg }}
             />
           ) : (
-            <div className="flex-1 flex items-center justify-center text-sm text-slate-400">
-              Rendering certificate...
+            <div className="p-4 text-sm text-slate-500">
+              {previewError || "Rendering certificate..."}
             </div>
           )}
         </div>
@@ -191,7 +193,16 @@ export default function CertificateCenterPage() {
           <PlusCircle className="w-4 h-4 text-[#2563EB]" />
           Issued Certificate History
         </h3>
-        <div className="overflow-x-auto">
+        <div className="space-y-3 sm:hidden">
+          {state.certificates.map((cert) => (
+            <div key={cert.id} className="rounded-xl border border-slate-200 p-3 text-sm">
+              <p className="font-semibold text-slate-800">{cert.learnerName}</p>
+              <p className="mt-1 text-slate-600">{cert.courseName}</p>
+              <p className="mt-2 text-xs text-slate-500 capitalize">{cert.template} · {cert.completionDate}</p>
+            </div>
+          ))}
+        </div>
+        <div className="hidden sm:block overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-slate-100 text-xs text-slate-500 uppercase">
