@@ -26,6 +26,34 @@ const STAGES: CandidateStage[] = [
   "Rejected",
 ];
 
+const DEPARTMENTS = [
+  "Human Resources",
+  "Information Technology",
+  "Finance & Accounts",
+  "Sales & Marketing",
+  "Operations",
+  "Production",
+  "Quality Assurance",
+  "Administration",
+  "Customer Support",
+  "Research & Development",
+  "Engineering",
+];
+
+const JOB_ROLES = [
+  "HR Executive",
+  "HR Manager",
+  "Recruiter",
+  "Software Developer",
+  "IT Manager",
+  "Accountant",
+  "Finance Manager",
+  "Sales Executive",
+  "Sales Manager",
+  "Operations Manager",
+  "QA Engineer",
+];
+
 const STAGE_COLORS: Record<CandidateStage, string> = {
   Applied: "bg-slate-100 text-slate-700",
   Screening: "bg-sky-100 text-sky-700",
@@ -359,29 +387,37 @@ export default function RecruitmentLabPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  <label htmlFor="candidate-role" className="block text-xs font-semibold text-slate-600 mb-1">
                     Job Role *
                   </label>
-                  <input
-                    type="text"
+                  <select
+                    id="candidate-role"
                     value={form.role}
                     onChange={(e) => setForm({ ...form, role: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"
                     required
-                  />
+                  >
+                    <option value="">Select job role</option>
+                    {form.role && !JOB_ROLES.includes(form.role) && <option value={form.role}>{form.role}</option>}
+                    {JOB_ROLES.map((role) => <option key={role} value={role}>{role}</option>)}
+                  </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  <label htmlFor="candidate-department" className="block text-xs font-semibold text-slate-600 mb-1">
                     Department
                   </label>
-                  <input
-                    type="text"
+                  <select
+                    id="candidate-department"
                     value={form.department}
                     onChange={(e) =>
                       setForm({ ...form, department: e.target.value })
                     }
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
-                  />
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"
+                  >
+                    <option value="">Select department</option>
+                    {form.department && !DEPARTMENTS.includes(form.department) && <option value={form.department}>{form.department}</option>}
+                    {DEPARTMENTS.map((department) => <option key={department} value={department}>{department}</option>)}
+                  </select>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1">

@@ -1,8 +1,44 @@
+export interface WorkspaceDetails {
+  companyEmail: string;
+  companyPhone: string;
+  companyWebsite: string;
+  companyAddress: string;
+  departmentName: string;
+  departmentCode: string;
+  departmentHead: string;
+  designation: string;
+  branchName: string;
+  branchCode: string;
+  branchLocation: string;
+  branchManager: string;
+  branchContact: string;
+  workspaceName: string;
+  workspaceId: string;
+  workspaceOwner: string;
+  country: string;
+  region: string;
+  timezone: string;
+  currency: string;
+  dateFormat: string;
+  workspaceLanguage: string;
+  portalName: string;
+  brandColor: string;
+  logoDataUrl: string;
+}
+
 export interface UserProfile {
   name: string;
   role: string;
   companyName: string;
   email: string;
+  mobileNumber?: string;
+  employeeId?: string;
+  department?: string;
+  joiningDate?: string;
+  languagePreference?: string;
+  photoDataUrl?: string;
+  workspaceDetails?: Partial<WorkspaceDetails>;
+  workspaceDefaultsVersion?: number;
   themePreference: "light" | "slate";
 }
 
