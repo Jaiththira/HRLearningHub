@@ -80,14 +80,34 @@ export default function CertificateCenterPage() {
     a.href = url;
     a.download = `certificate-${learnerName.toLowerCase().replace(/\s+/g, "-") || "learner"}.pdf`;
     a.click();
-    URL.revokeObjectURL(url);
+    // Allow mobile browsers time to start the download before releasing the URL.
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   };
+
+  const preview = (
+    <>
+      <div className="flex items-center gap-2 pb-3 mb-3 border-b border-slate-100 text-sm font-semibold text-[#172033]">
+        <Award className="w-4 h-4 text-[#2563EB]" />
+        Live Certificate Preview · {TEMPLATES.find((item) => item.id === template)?.label}
+      </div>
+      {renderedKey !== certificateKey && !previewError ? (
+        <div role="status" className="p-4 text-sm text-slate-500">Updating certificate preview...</div>
+      ) : previewSvg ? (
+        <div
+          className="w-full rounded-xl bg-slate-100 p-2 sm:p-4 [&>svg]:block [&>svg]:w-full [&>svg]:h-auto [&>svg]:bg-white [&>svg]:shadow-sm"
+          dangerouslySetInnerHTML={{ __html: previewSvg }}
+        />
+      ) : (
+        <div className="p-4 text-sm text-slate-500">{previewError || "Rendering certificate..."}</div>
+      )}
+    </>
+  );
 
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         {/* Left: Controls */}
-        <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs space-y-5">
+        <div className="min-w-0 bg-white rounded-2xl p-3 sm:p-6 border border-slate-200/80 shadow-xs space-y-5">
           <div>
             <h2 className="text-lg font-bold text-[#172033]">
               Certificate Generator
@@ -98,16 +118,17 @@ export default function CertificateCenterPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+            <div id="certificate-template-label" className="block text-xs font-semibold text-slate-600 mb-1.5">
               Certificate Template
-            </label>
-            <div className="grid grid-cols-3 gap-2">
+            </div>
+            <div role="group" aria-labelledby="certificate-template-label" className="grid grid-cols-1 min-[480px]:grid-cols-3 gap-2">
               {TEMPLATES.map((t) => (
                 <button
                   key={t.id}
                   type="button"
+                  aria-pressed={template === t.id}
                   onClick={() => setTemplate(t.id)}
-                  className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition-colors ${
+                  className={`min-h-11 py-2.5 px-3 rounded-xl text-sm font-semibold border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
                     template === t.id
                       ? "bg-[#172554] text-white border-[#172554]"
                       : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
@@ -117,6 +138,10 @@ export default function CertificateCenterPage() {
                 </button>
               ))}
             </div>
+          </div>
+
+          <div className="min-w-0 rounded-xl border border-slate-200 p-1 sm:p-4 xl:hidden">
+            {preview}
           </div>
 
           <div>
@@ -172,21 +197,8 @@ export default function CertificateCenterPage() {
         </div>
 
         {/* Right: Live Preview */}
-        <div className="min-w-0 bg-white rounded-2xl p-3 sm:p-5 border border-slate-200/80 shadow-xs flex flex-col">
-          <div className="flex items-center gap-2 pb-3 mb-3 border-b border-slate-100 text-sm font-semibold text-[#172033]">
-            <Award className="w-4 h-4 text-[#2563EB]" />
-            Live Certificate Preview
-          </div>
-          {previewSvg ? (
-            <div
-              className="w-full rounded-xl bg-slate-100 p-2 sm:p-4 [&>svg]:block [&>svg]:w-full [&>svg]:h-auto [&>svg]:bg-white [&>svg]:shadow-sm"
-              dangerouslySetInnerHTML={{ __html: previewSvg }}
-            />
-          ) : (
-            <div className="p-4 text-sm text-slate-500">
-              {previewError || "Rendering certificate..."}
-            </div>
-          )}
+        <div id="certificate-preview" className="min-w-0 bg-white rounded-2xl p-3 sm:p-5 border border-slate-200/80 shadow-xs hidden xl:flex flex-col">
+          {preview}
         </div>
       </div>
 

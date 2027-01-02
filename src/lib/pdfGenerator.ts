@@ -752,8 +752,7 @@ export async function generateCertificatePdf(params: {
       x: width - 183, y: height, color: teal,
     });
   } else {
-  const cornerAccent = params.template === "modern" ? rgb(0, 0.66, 0.62)
-    : params.template === "classic" ? rgb(0.08, 0.35, 0.70) : gold;
+  const cornerAccent = params.template === "modern" ? rgb(0, 0.66, 0.62) : gold;
   const cornerBlue = params.template === "executive" ? navy : rgb(0.20, 0.08, 0.65);
   page.drawSvgPath("M 0 0 L 155 0 L 140 19 L 19 19 L 19 126 L 0 145 Z", {
     x: 20, y: height - 14, color: cornerAccent,
